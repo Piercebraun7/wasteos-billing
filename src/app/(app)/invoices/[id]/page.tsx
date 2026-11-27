@@ -31,15 +31,14 @@ export default async function InvoicePage({
 
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, property:properties(name), customer:customers(name))")
+    .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, is_active, delivery))")
     .eq("id", id)
     .maybeSingle();
   if (!invoice) notFound();
-  const [applied, memos, settings, overview, lastReminder] = await Promise.all([
+  const [applied, memos, settings, lastReminder] = await Promise.all([
     supabase.from("payment_applications").select("amount_cents").eq("invoice_id", id),
     supabase.from("credit_memos").select("id, amount_cents, reason, memo_date").eq("invoice_id", id).order("created_at"),
-    supabase.from("app_settings").select("email_reply_to, email_signoff").maybeSingle(),
-    supabase.from("account_overview").select("balance_cents").eq("account_id", invoice.account.id).maybeSingle(),
+    supabase.from("app_settings").select("company_phone, company_email, ach_instructions").maybeSingle(),
     supabase.from("email_sends").select("sent_at, recipients").eq("invoice_id", id).eq("kind", "reminder").order("sent_at", { ascending: false }).limit(1),
   ]);
   const credits = (memos.data ?? []) as { id: string; amount_cents: number; reason: string; memo_date: string }[];
@@ -55,8 +54,10 @@ export default async function InvoicePage({
         invoiceNumber: Number(invoice.invoice_number),
         remainingCents: open,
         dueDate: invoice.due_date,
-        replyTo: settings.data?.email_reply_to ?? null,
-        signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
+        toNames: ((invoice.account.contacts ?? []) as { name: string; is_active: boolean; delivery: string }[]).filter((c) => c.is_active && c.delivery !== "cc").map((c) => c.name),
+        achOnInvoice: Boolean(String(settings.data?.ach_instructions ?? "").trim()),
+        phone: settings.data?.company_phone ?? null,
+        email: settings.data?.company_email ?? null,
         today: todayInPhoenix(),
       })
     : null;

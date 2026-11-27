@@ -24,7 +24,7 @@ type Row = {
   kind: string;
   service_category: string | null;
   total_cents: number;
-  account: { property: { name: string }; customer: { name: string } };
+  account: { property: { name: string }; customer: { name: string }; contacts: { name: string; is_active: boolean; delivery: string }[] | null };
 };
 
 const VIEWS = ["unpaid", "overdue", "paid", "all"] as const;
@@ -40,13 +40,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const [invoicesRes, applications, credits, reminded, settings, feeLines] = await Promise.all([
     supabase
       .from("invoices")
-      .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name))")
+      .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name), contacts:billing_contacts(name, is_active, delivery))")
       .neq("status", "draft")
       .order("invoice_date", { ascending: false }),
     supabase.from("payment_applications").select("invoice_id, amount_cents"),
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
-    supabase.from("app_settings").select("email_reply_to, email_signoff, overdue_grace_days").maybeSingle(),
+    supabase.from("app_settings").select("company_phone, company_email, ach_instructions, overdue_grace_days").maybeSingle(),
     supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee"),
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
@@ -114,15 +114,18 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             </form>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            An invoice gets {graceDays} days past its due date. After that, its property gets one friendly reminder covering every overdue invoice, with a copy of each attached. It never mentions a late fee. Each one waits for you, and when you press Send the invoices are checked against QuickBooks first: if anything was paid, voided or changed, nothing goes out. Late fees are drafted separately for you to approve in Review.
+            An invoice gets {graceDays} days past its due date. After that, its property gets one past due notice covering every overdue invoice, with a copy of each attached. It never mentions a late fee. Each one waits for you, and when you press Send the invoices are checked against QuickBooks first: if anything was paid, voided or changed, nothing goes out. Late fees are drafted separately for you to approve in Review.
           </p>
           <ul className="mt-4 space-y-3">
             {notices.map((n) => {
               const email = overdueEmail({
                 propertyName: n.name,
                 invoices: n.invoices.map((r) => ({ number: Number(r.invoice_number), dueDate: r.due_date, openCents: r.remaining })),
-                replyTo: settings.data?.email_reply_to ?? null,
-                signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
+                toNames: (n.invoices[0].account.contacts ?? []).filter((c) => c.is_active && c.delivery !== "cc").map((c) => c.name),
+                today,
+                achOnInvoice: Boolean(String(settings.data?.ach_instructions ?? "").trim()),
+                phone: settings.data?.company_phone ?? null,
+                email: settings.data?.company_email ?? null,
               });
               return (
                 <li key={n.accountId} className="rounded-2xl border border-line bg-white p-4">

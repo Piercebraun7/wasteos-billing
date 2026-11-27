@@ -1,42 +1,51 @@
 import { formatDate } from "../format";
 import { formatCents } from "../money";
+import { days, daysPastDue, greeting, howToPay, signature } from "./notice-parts";
 
 export type OverdueInvoice = { number: number; dueDate: string; openCents: number };
 
 /**
- * One friendly note per property covering every invoice past its due date.
- * It lists what is open and how to pay, and nothing else: no mention of fees
- * or penalties, and no account total beyond the invoices listed.
+ * One matter-of-fact past due notice per property, covering every invoice past
+ * its due date. It states what is open, when it was due and how late it is,
+ * asks when to expect payment, and says how to pay. It never mentions a late
+ * fee or penalty, and states no total beyond the invoices listed.
  */
 export function overdueEmail(input: {
   propertyName: string;
   invoices: OverdueInvoice[];
-  replyTo: string | null;
-  signoff: string;
+  /** Names of the people in the To line, for the greeting. */
+  toNames: string[];
+  today: string;
+  achOnInvoice: boolean;
+  phone: string | null;
+  email: string | null;
 }): { subject: string; text: string } {
   const one = input.invoices.length === 1;
+  const first = input.invoices[0];
   const total = input.invoices.reduce((s, i) => s + i.openCents, 0);
+  const opening = one
+    ? [`Our records show that invoice ${first.number} for ${input.propertyName}, in the amount of ${formatCents(first.openCents)}, was due on ${formatDate(first.dueDate)} and is now ${days(daysPastDue(first.dueDate, input.today))} past due.`]
+    : [
+        `Our records show that the following invoices for ${input.propertyName} are now past due:`,
+        "",
+        ...input.invoices.map((i) => `  Invoice ${i.number}: ${formatCents(i.openCents)}, due ${formatDate(i.dueDate)}, ${days(daysPastDue(i.dueDate, input.today))} past due`),
+        "",
+        `Total: ${formatCents(total)}`,
+      ];
   return {
     subject: one
-      ? `Friendly reminder: Kaizen Waste invoice ${input.invoices[0].number} for ${input.propertyName}`
-      : `Friendly reminder: ${input.invoices.length} Kaizen Waste invoices for ${input.propertyName}`,
+      ? `Past Due: Kaizen Waste Invoice ${first.number} for ${input.propertyName}`
+      : `Past Due: ${input.invoices.length} Kaizen Waste Invoices for ${input.propertyName}`,
     text: [
-      "Hello,",
+      greeting(input.toNames),
       "",
-      `We hope you are doing well. This is a friendly reminder that our records show the following ${one ? "invoice" : "invoices"} for ${input.propertyName} as still open:`,
+      ...opening,
       "",
-      ...input.invoices.map((i) => `  Invoice ${i.number}: ${formatCents(i.openCents)}, due ${formatDate(i.dueDate)}`),
+      `Could you confirm when we can expect payment? If it has already been sent, thank you, and please disregard this note. ${one ? "The invoice is" : "The invoices are"} attached for reference. ${howToPay(input.achOnInvoice)}`,
       "",
-      ...(one ? [] : [`Total: ${formatCents(total)}`, ""]),
-      one ? "A copy of the invoice is attached to make it easy to find." : "A copy of each invoice is attached to make them easy to find.",
+      `If anything on ${one ? "the invoice" : "an invoice"} looks off, reply here and we will sort it out right away.`,
       "",
-      "Payment can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018. Please reference the invoice number with your payment.",
-      "",
-      "If payment is already on its way, thank you, and please disregard this note. If anything looks off, or there is anything we can do to help, we are happy to work with you.",
-      input.replyTo ? `You can reply to this email or write to ${input.replyTo}.` : "You can reply to this email.",
-      "",
-      "Thank you for your partnership,",
-      input.signoff,
+      ...signature(input),
     ].join("\n"),
   };
 }

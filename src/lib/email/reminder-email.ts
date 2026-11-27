@@ -1,41 +1,42 @@
 import { formatDate } from "../format";
 import { formatCents } from "../money";
+import { days, daysPastDue, greeting, howToPay, signature } from "./notice-parts";
 
 /**
- * The reminder for an unpaid invoice. Past its due date it says so; before the
- * due date it reads as a courtesy note. A copy of the invoice is always attached.
+ * The reminder for one unpaid invoice. Past its due date it is a past due
+ * notice; before the due date it is a short heads-up. A copy of the invoice is
+ * always attached. No late fee or account total is mentioned.
  */
 export function reminderEmail(input: {
   propertyName: string;
   invoiceNumber: number;
   remainingCents: number;
   dueDate: string;
-  replyTo: string | null;
-  signoff: string;
-  /** Today in Phoenix. Left out, the invoice is treated as past due. */
-  today?: string;
+  toNames: string[];
+  achOnInvoice: boolean;
+  phone: string | null;
+  email: string | null;
+  /** Today in Phoenix. */
+  today: string;
 }): { subject: string; text: string } {
   const { invoiceNumber: n } = input;
-  const upcoming = Boolean(input.today && input.dueDate > input.today);
-  const when = upcoming ? `is due ${formatDate(input.dueDate)}` : `was due ${formatDate(input.dueDate)}`;
+  const upcoming = input.dueDate >= input.today;
   return {
-    subject: `Reminder: Kaizen Waste invoice ${n} for ${input.propertyName} ${when}`,
+    subject: upcoming
+      ? `Reminder: Kaizen Waste Invoice ${n} for ${input.propertyName} is due ${formatDate(input.dueDate)}`
+      : `Past Due: Kaizen Waste Invoice ${n} for ${input.propertyName}`,
     text: [
-      "Hello,",
+      greeting(input.toNames),
       "",
       upcoming
-        ? `This is a friendly reminder that invoice ${n} for ${input.propertyName} is due on ${formatDate(input.dueDate)}.`
-        : `This is a friendly reminder that invoice ${n} for ${input.propertyName} was due on ${formatDate(input.dueDate)}, and we have not yet recorded payment in full for it.`,
+        ? `Our records show that invoice ${n} for ${input.propertyName}, in the amount of ${formatCents(input.remainingCents)}, is due on ${formatDate(input.dueDate)}.`
+        : `Our records show that invoice ${n} for ${input.propertyName}, in the amount of ${formatCents(input.remainingCents)}, was due on ${formatDate(input.dueDate)} and is now ${days(daysPastDue(input.dueDate, input.today))} past due.`,
       "",
-      `Amount due on invoice ${n}: ${formatCents(input.remainingCents)}`,
+      `${upcoming ? "" : "Could you confirm when we can expect payment? "}If it has already been sent, thank you, and please disregard this note. The invoice is attached for reference. ${howToPay(input.achOnInvoice)}`,
       "",
-      `A copy of the invoice is attached. Checks can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018.`,
+      "If anything on the invoice looks off, reply here and we will sort it out right away.",
       "",
-      "If payment is already on its way, thank you, and please disregard this note.",
-      input.replyTo ? `Questions: reply to this email or write to ${input.replyTo}.` : "Questions: reply to this email.",
-      "",
-      "Thank you,",
-      input.signoff,
+      ...signature(input),
     ].join("\n"),
   };
 }
