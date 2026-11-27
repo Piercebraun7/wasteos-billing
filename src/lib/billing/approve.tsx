@@ -4,6 +4,7 @@ import { blockingTwin, type DupeRow } from "@/lib/billing/duplicates";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
 import { InvoicePdf } from "@/lib/pdf/invoice-pdf";
 import { qboIsConfigured } from "@/lib/quickbooks/client";
+import { reserveInvoiceNumber } from "@/lib/quickbooks/numbers";
 import { pushInvoice } from "@/lib/quickbooks/push";
 
 /** Approves one draft, then stores its PDF exactly as issued. Returns an error message, or null. */
@@ -16,6 +17,9 @@ export async function approveOne(supabase: SupabaseClient, invoiceId: string): P
     const twin = blockingTwin(draft as DupeRow, (same ?? []) as DupeRow[]);
     if (twin) return `Not approved: this is a duplicate of invoice ${twin.invoice_number}, which has the same property, date and amount. Reject this draft, or change it if it really is a different bill.`;
   }
+  // The number it is about to get must not already be on an invoice in QuickBooks.
+  const numberProblem = await reserveInvoiceNumber(supabase);
+  if (numberProblem) return numberProblem;
   const { error } = await supabase.rpc("approve_invoice", { p_invoice_id: invoiceId });
   if (error) return error.message;
   try {

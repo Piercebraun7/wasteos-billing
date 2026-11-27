@@ -73,9 +73,15 @@ export async function pushInvoice(supabase: SupabaseClient, invoiceId: string, o
 
   // Already in QuickBooks under this number? Link it, do not create another.
   const number = String(invoice.invoice_number);
-  const found = await qbo.query<{ Id: string }>(`select Id from Invoice where DocNumber = '${number.replace(/'/g, "")}'`);
+  const found = await qbo.query<{ Id: string; TotalAmt?: number; CustomerRef?: { value?: string } }>(`select * from Invoice where DocNumber = '${number.replace(/'/g, "")}'`);
   if ("error" in found) return fail(found.error);
-  if (found.length > 0) return link(found[0].Id, "skipped");
+  if (found.length > 0) {
+    // Only the same invoice counts: same customer and same total. Anything else is a different invoice that happens to share the number.
+    const total = invoice.lines.reduce((sum, l) => sum + Number(l.amount_cents), 0);
+    const same = found.find((f) => f.CustomerRef?.value === invoice.account.qbo_customer_id && Math.round(Number(f.TotalAmt ?? 0) * 100) === total);
+    if (same) return link(same.Id, "skipped");
+    return fail(`QuickBooks already has a different invoice numbered ${number}. Nothing was posted. Void this invoice here and approve it again so it gets a new number.`);
+  }
 
   const lines = [...invoice.lines].sort((a, b) => a.sort_order - b.sort_order).map((l) => qboLine(l, itemId));
   const created = await qbo.post<{ Invoice?: { Id?: string; DocNumber?: string } }>(
