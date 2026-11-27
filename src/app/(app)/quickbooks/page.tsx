@@ -140,28 +140,42 @@ export default async function QuickBooksPage({ searchParams }: { searchParams: P
             title="Which QuickBooks customer each property posts to"
             description={`Each property posts to the customer it already has in QuickBooks, so nothing is duplicated. ${unlinked ? `${unlinked} not linked yet. Where exactly one name matched, it is suggested and marked: check each one before saving.` : "All linked."}`}
           >
-            <ul className="divide-y divide-line">
-              {accounts.map((a) => {
-                const guess = a.qbo_customer_id ? "" : suggestion(a.property.name, customers);
+            <div className="space-y-2">
+              {[...new Set(accounts.map((a) => a.customer.name))].sort().map((manager) => {
+                const group = accounts.filter((a) => a.customer.name === manager);
+                const linked = group.filter((a) => a.qbo_customer_id).length;
                 return (
-                  <li key={a.id} className="grid items-center gap-2 py-3 sm:grid-cols-[1fr_1.2fr_auto]">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-medium text-ink">{a.property.name}</span>
-                      <span className="block truncate text-sm text-mute">{a.customer.name}</span>
-                    </span>
-                    <select name={`customer_${a.id}`} defaultValue={a.qbo_customer_id ?? guess} aria-label={`QuickBooks customer for ${a.property.name}`} className={inputClass}>
-                      <option value="">Not linked</option>
-                      {customers.map((c) => (
-                        <option key={c.Id} value={c.Id}>{c.FullyQualifiedName ?? c.DisplayName}</option>
-                      ))}
-                    </select>
-                    <span className={`text-sm ${a.qbo_customer_id ? "text-emerald-700" : guess ? "text-amber-700" : "text-mute"}`}>
-                      {a.qbo_customer_id ? "Linked" : guess ? "Suggested, not saved" : "Choose one"}
-                    </span>
-                  </li>
+                  // Closed when everything in it is linked, open when something still needs a choice. Closed rows are still saved.
+                  <details key={manager} open={linked < group.length} className="rounded-2xl border border-line">
+                    <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+                      <span className="text-[15px] font-semibold text-ink">{manager}</span>
+                      <span className={`text-sm ${linked === group.length ? "text-emerald-700" : "text-amber-700"}`}>
+                        {linked === group.length ? `All ${group.length} linked` : `${linked} of ${group.length} linked`}
+                      </span>
+                    </summary>
+                    <ul className="divide-y divide-line border-t border-line px-4">
+                      {group.map((a) => {
+                        const guess = a.qbo_customer_id ? "" : suggestion(a.property.name, customers);
+                        return (
+                          <li key={a.id} className="grid items-center gap-2 py-3 sm:grid-cols-[1fr_1.2fr_auto]">
+                            <span className="truncate text-[15px] font-medium text-ink">{a.property.name}</span>
+                            <select name={`customer_${a.id}`} defaultValue={a.qbo_customer_id ?? guess} aria-label={`QuickBooks customer for ${a.property.name}`} className={inputClass}>
+                              <option value="">Not linked</option>
+                              {customers.map((c) => (
+                                <option key={c.Id} value={c.Id}>{c.FullyQualifiedName ?? c.DisplayName}</option>
+                              ))}
+                            </select>
+                            <span className={`text-sm ${a.qbo_customer_id ? "text-emerald-700" : guess ? "text-amber-700" : "text-mute"}`}>
+                              {a.qbo_customer_id ? "Linked" : guess ? "Suggested, not saved" : "Choose one"}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </details>
                 );
               })}
-            </ul>
+            </div>
             <div className="mt-4">
               <SubmitButton className={primaryButton}>Save links</SubmitButton>
             </div>
