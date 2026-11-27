@@ -11,6 +11,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { saved, error } = await searchParams;
   const { data } = await supabase.from("app_settings").select("*").maybeSingle();
   const connected = emailIsConnected();
+  const qboLinked = await supabase.from("qbo_connection").select("id", { count: "exact", head: true });
+  const followsQuickBooks = Boolean(process.env.QBO_CLIENT_ID && process.env.QBO_CLIENT_SECRET) && Boolean(qboLinked.count);
   const automated = Boolean(process.env.CRON_SECRET && process.env.SUPABASE_SECRET_KEY);
   const row = (label: string, value: string, good?: boolean) => (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
@@ -27,13 +29,21 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {error && <Notice kind="error">{error}</Notice>}
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Invoice numbering" description="Numbers are assigned when an invoice is approved, in order, and never reused. Start above your highest QuickBooks number so the two never collide.">
-          <form action={setNextInvoiceNumber} className="flex flex-wrap gap-2">
-            <input name="next_invoice_number" inputMode="numeric" defaultValue={data?.next_invoice_number ?? ""} placeholder="Next invoice number" aria-label="Next invoice number" className={`${inputClass} max-w-52`} />
-            <SubmitButton className={secondaryButton}>Save</SubmitButton>
-          </form>
-          {data?.next_invoice_number == null && <p className="mt-3 text-sm text-amber-700">Not set yet. Nothing can be approved until it is.</p>}
-        </Card>
+        {followsQuickBooks ? (
+          <Card title="Invoice numbering" description="Automatic. Each new invoice takes the number after the highest invoice in QuickBooks, checked at the moment you approve it, so the two share one sequence and no number is used twice.">
+            {row("Follows", "QuickBooks", true)}
+            {row("Last number set", data?.next_invoice_number == null ? "None yet: set on the first approval" : String(data.next_invoice_number))}
+            <p className="mt-2 text-sm text-mute">There is nothing to set here. If QuickBooks cannot be reached, an approval is refused until it can, so a number is never guessed.</p>
+          </Card>
+        ) : (
+          <Card title="Invoice numbering" description="Numbers are assigned when an invoice is approved, in order, and never reused. Once QuickBooks is connected this becomes automatic. Until then, start above your highest QuickBooks number so the two never collide.">
+            <form action={setNextInvoiceNumber} className="flex flex-wrap gap-2">
+              <input name="next_invoice_number" inputMode="numeric" defaultValue={data?.next_invoice_number ?? ""} placeholder="Next invoice number" aria-label="Next invoice number" className={`${inputClass} max-w-52`} />
+              <SubmitButton className={secondaryButton}>Save</SubmitButton>
+            </form>
+            {data?.next_invoice_number == null && <p className="mt-3 text-sm text-amber-700">Not set yet. Nothing can be approved until it is.</p>}
+          </Card>
+        )}
 
         <Card title="Email">
           {row("Sending", connected ? "Connected" : "Not connected yet", connected)}

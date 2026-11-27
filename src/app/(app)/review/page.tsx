@@ -57,6 +57,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const posted = (postedRes.data ?? []) as unknown as Posted[];
   const unresolved = new Set((discrepancies.data ?? []).map((d) => d.property_id as string));
   const nextNumber = settings.data?.next_invoice_number as number | null | undefined;
+  // With QuickBooks connected, the number is taken from QuickBooks at approval, so nothing needs setting.
+  const followsQuickBooks = Boolean(process.env.QBO_CLIENT_ID && process.env.QBO_CLIENT_SECRET) && Boolean((await supabase.from("qbo_connection").select("id", { count: "exact", head: true })).count);
 
   // Anything that looks like the same bill made twice, across drafts and invoices already issued.
   const everyInvoice = [
@@ -78,7 +80,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       {saved && <Notice kind="ok">{saved}</Notice>}
       {errorMessage && <Notice kind="error">{errorMessage}</Notice>}
       {draftsRes.error && <Notice kind="error">Could not load drafts: {draftsRes.error.message}</Notice>}
-      {nextNumber == null && (
+      {nextNumber == null && !followsQuickBooks && (
         <Notice kind="info">
           The starting invoice number is not set, so nothing can be approved yet. Set it in <Link href="/settings" className="font-medium underline">Settings</Link>.
         </Notice>
