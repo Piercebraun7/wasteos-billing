@@ -37,7 +37,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const view: View = VIEWS.includes(wanted as View) ? (wanted as View) : "unpaid";
   const today = todayInPhoenix();
 
-  const [invoicesRes, applications, credits, reminded, settings, overview, feeLines] = await Promise.all([
+  const [invoicesRes, applications, credits, reminded, settings, feeLines] = await Promise.all([
     supabase
       .from("invoices")
       .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name))")
@@ -47,13 +47,11 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
     supabase.from("app_settings").select("email_reply_to, email_signoff, overdue_grace_days").maybeSingle(),
-    supabase.from("account_overview").select("account_id, balance_cents"),
     supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee"),
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
   const feeLineIds = new Set((feeLines.data ?? []).map((l) => l.invoice_id as string));
   const alreadyReminded = new Set((reminded.data ?? []).map((r) => r.invoice_id as string));
-  const balances = new Map((overview.data ?? []).map((o) => [o.account_id as string, Number(o.balance_cents)]));
   const connected = emailIsConnected();
   const reduced = new Map<string, number>();
   for (const r of [...(applications.data ?? []), ...(credits.data ?? [])]) {
@@ -68,12 +66,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const open = rows.filter((r) => r.remaining > 0);
   // One notice per property: every invoice that is past its due date and grace period, still unpaid here, with no notice decided yet.
   const graceDays = Number(settings.data?.overdue_grace_days ?? 5);
-  const pastGrace = open.filter((r) => ["sent", "partially_paid"].includes(r.status) && addDays(r.due_date, graceDays) < today && !alreadyReminded.has(r.id));
-  const feeFor = new Set(rows.filter((r) => r.late_fee_for && r.status !== "void").map((r) => r.late_fee_for as string));
+  // Late fee invoices are never part of a notice: a notice is a friendly reminder about the original invoices only.
+  const pastGrace = open.filter((r) => !r.late_fee_for && ["sent", "partially_paid"].includes(r.status) && addDays(r.due_date, graceDays) < today && !alreadyReminded.has(r.id));
   const notices = [...new Set(pastGrace.map((r) => r.account_id))]
     .map((accountId) => {
       const mine = pastGrace.filter((r) => r.account_id === accountId).sort((a, b) => a.due_date.localeCompare(b.due_date));
-      return { accountId, name: mine[0].account.property.name, invoices: mine, total: mine.reduce((sum, r) => sum + r.remaining, 0), feesCharged: mine.some((r) => r.late_fee_for || feeFor.has(r.id) || feeLineIds.has(r.id)) };
+      return { accountId, name: mine[0].account.property.name, invoices: mine, total: mine.reduce((sum, r) => sum + r.remaining, 0), carriesFee: mine.filter((r) => feeLineIds.has(r.id)).map((r) => r.invoice_number) };
     })
     .sort((a, b) => b.total - a.total);
   const shown = rows.filter((r) =>
@@ -116,17 +114,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             </form>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            An invoice gets {graceDays} days past its due date. After that, its property gets one notice covering everything overdue, and a 3% late fee is drafted for you to approve in Review. Each notice waits for you. Check that the payment has not arrived before sending.
+            An invoice gets {graceDays} days past its due date. After that, its property gets one friendly reminder covering every overdue invoice, with a copy of each attached. It never mentions a late fee. Each one waits for you, and when you press Send the invoices are checked against QuickBooks first: if anything was paid, voided or changed, nothing goes out. Late fees are drafted separately for you to approve in Review.
           </p>
           <ul className="mt-4 space-y-3">
             {notices.map((n) => {
               const email = overdueEmail({
                 propertyName: n.name,
-                invoices: n.invoices.map((r) => ({ number: Number(r.invoice_number), dueDate: r.due_date, openCents: r.remaining, isLateFee: Boolean(r.late_fee_for) })),
-                balanceCents: balances.get(n.accountId) ?? n.total,
-                lateFeePercent: "3%",
-                feesCharged: n.feesCharged,
-                graceDays,
+                invoices: n.invoices.map((r) => ({ number: Number(r.invoice_number), dueDate: r.due_date, openCents: r.remaining })),
                 replyTo: settings.data?.email_reply_to ?? null,
                 signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
               });
@@ -150,12 +144,16 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       {n.invoices.map((r, i) => (
                         <span key={r.id}>
                           {i > 0 ? ", " : ""}
-                          <a href={`/invoices/${r.id}/pdf`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">Invoice {r.invoice_number}</a>
+                          <a href={`/invoices/${r.id}/pdf?copy=1`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">Invoice {r.invoice_number}</a>
                         </span>
                       ))}
                       . Click one to see exactly what the customer will get.
                     </p>
-                    {!n.feesCharged && <p className="mt-2 text-sm text-amber-800">No late fee has been approved for this property yet, so the notice says the fee applies, not that it has been added.</p>}
+                    {n.carriesFee.length > 0 && <p className="mt-2 text-sm text-amber-800">Invoice {n.carriesFee.join(", ")} has a late fee line on it from QuickBooks, so its attached copy will show that line.</p>}
+                    <label className="mt-2 flex items-start gap-2 text-sm text-slate-600">
+                      <input type="checkbox" name="balance_checked" value="yes" className="mt-0.5 size-4 rounded border-line" />
+                      <span>I have checked this property in QuickBooks. Only needed if sending is stopped because the property total differs from QuickBooks.</span>
+                    </label>
                     <details className="mt-3 rounded-2xl border border-line">
                       <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">Read or edit the notice</summary>
                       <div className="space-y-3 border-t border-line p-4">

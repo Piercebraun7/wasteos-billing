@@ -1,53 +1,41 @@
 import { formatDate } from "../format";
 import { formatCents } from "../money";
 
-export type OverdueInvoice = { number: number; dueDate: string; openCents: number; isLateFee: boolean };
+export type OverdueInvoice = { number: number; dueDate: string; openCents: number };
 
 /**
- * One notice per property covering every invoice past its due date and grace
- * period. It states plainly what is overdue and that the late fee applies,
- * and stays courteous. The late fee sentence only says a fee "has been added"
- * when one really has; otherwise it says the fee applies.
+ * One friendly note per property covering every invoice past its due date.
+ * It lists what is open and how to pay, and nothing else: no mention of fees
+ * or penalties, and no account total beyond the invoices listed.
  */
 export function overdueEmail(input: {
   propertyName: string;
   invoices: OverdueInvoice[];
-  balanceCents: number;
-  lateFeePercent: string; // "3%"
-  feesCharged: boolean;
-  graceDays: number;
   replyTo: string | null;
   signoff: string;
 }): { subject: string; text: string } {
-  const bills = input.invoices.filter((i) => !i.isLateFee);
-  const many = bills.length !== 1;
-  const overdueTotal = input.invoices.reduce((s, i) => s + i.openCents, 0);
-  const list = input.invoices.map((i) => `  ${i.isLateFee ? "Late fee" : "Invoice"} ${i.number}: ${formatCents(i.openCents)}, due ${formatDate(i.dueDate)}`);
-  const fee = input.feesCharged
-    ? `Please be advised that, under our service agreement, a late fee of ${input.lateFeePercent} of the unpaid balance has been added to your account, and a further ${input.lateFeePercent} applies for each 30 days ${many ? "these invoices remain" : "this invoice remains"} unpaid.`
-    : `Please be advised that, under our service agreement, a late fee of ${input.lateFeePercent} of the unpaid balance now applies to ${many ? "these invoices" : "this invoice"}, and again for each 30 days ${many ? "they remain" : "it remains"} unpaid.`;
+  const one = input.invoices.length === 1;
+  const total = input.invoices.reduce((s, i) => s + i.openCents, 0);
   return {
-    subject: `Past due: ${many ? `${bills.length} Kaizen Waste invoices` : `Kaizen Waste invoice ${bills[0]?.number ?? input.invoices[0].number}`} for ${input.propertyName}`,
+    subject: one
+      ? `Friendly reminder: Kaizen Waste invoice ${input.invoices[0].number} for ${input.propertyName}`
+      : `Friendly reminder: ${input.invoices.length} Kaizen Waste invoices for ${input.propertyName}`,
     text: [
       "Hello,",
       "",
-      `We are writing to let you know that the following ${input.invoices.length === 1 ? "item" : "items"} for ${input.propertyName} ${input.invoices.length === 1 ? "is" : "are"} now past due:`,
+      `We hope you are doing well. This is a friendly reminder that our records show the following ${one ? "invoice" : "invoices"} for ${input.propertyName} as still open:`,
       "",
-      ...list,
+      ...input.invoices.map((i) => `  Invoice ${i.number}: ${formatCents(i.openCents)}, due ${formatDate(i.dueDate)}`),
       "",
-      `Total past due: ${formatCents(overdueTotal)}`,
-      `Total account balance: ${formatCents(input.balanceCents)}`,
-      "",
-      fee,
-      "",
-      input.invoices.length === 1 ? "A copy is attached for your reference." : "A copy of each is attached for your reference.",
+      ...(one ? [] : [`Total: ${formatCents(total)}`, ""]),
+      one ? "A copy of the invoice is attached to make it easy to find." : "A copy of each invoice is attached to make them easy to find.",
       "",
       "Payment can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018. Please reference the invoice number with your payment.",
       "",
-      "If payment has already been sent, thank you, and please disregard this notice. If there is a question about any of these charges, or anything we can do to help get this resolved, we are glad to work with you.",
+      "If payment is already on its way, thank you, and please disregard this note. If anything looks off, or there is anything we can do to help, we are happy to work with you.",
       input.replyTo ? `You can reply to this email or write to ${input.replyTo}.` : "You can reply to this email.",
       "",
-      "Thank you,",
+      "Thank you for your partnership,",
       input.signoff,
     ].join("\n"),
   };

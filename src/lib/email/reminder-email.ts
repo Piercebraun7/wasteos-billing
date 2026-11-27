@@ -3,16 +3,13 @@ import { formatCents } from "../money";
 
 /**
  * The reminder for an unpaid invoice. Past its due date it says so; before the
- * due date it reads as a courtesy note. An invoice that was first sent from
- * QuickBooks goes out without an attachment, since the customer already has
- * the original and a redrawn copy could be mistaken for a new invoice.
+ * due date it reads as a courtesy note. A copy of the invoice is always attached.
  */
 export function reminderEmail(input: {
   propertyName: string;
   invoiceNumber: number;
   remainingCents: number;
   dueDate: string;
-  balanceCents: number;
   replyTo: string | null;
   signoff: string;
   /** Today in Phoenix. Left out, the invoice is treated as past due. */
@@ -31,7 +28,6 @@ export function reminderEmail(input: {
         : `This is a friendly reminder that invoice ${n} for ${input.propertyName} was due on ${formatDate(input.dueDate)}, and we have not yet recorded payment in full for it.`,
       "",
       `Amount due on invoice ${n}: ${formatCents(input.remainingCents)}`,
-      `Total account balance: ${formatCents(input.balanceCents)}`,
       "",
       `A copy of the invoice is attached. Checks can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018.`,
       "",

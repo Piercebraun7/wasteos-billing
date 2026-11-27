@@ -41,7 +41,9 @@ export async function GET(request: Request) {
   }
 
   // Every day, after payments are in: draft any late fee that has fallen due. Drafts only; a person approves them.
-  const lateFees = await draftLateFees(supabase, today).catch((e) => ({ created: 0, problems: [e instanceof Error ? e.message : "unknown error"] }));
+  // If QuickBooks is connected but could not be audited, no late fee is drafted on unchecked numbers.
+  const auditFailed = typeof quickbooks === "object" && quickbooks !== null && "error" in quickbooks;
+  const lateFees = auditFailed ? { created: 0, problems: ["Skipped: QuickBooks could not be audited first."] } : await draftLateFees(supabase, today).catch((e) => ({ created: 0, problems: [e instanceof Error ? e.message : "unknown error"] }));
 
   if (daysLeft > daysBefore) return NextResponse.json({ today, drafted: false, reason: `Drafting starts ${daysBefore} days before the 1st.`, quickbooks, lateFees });
 

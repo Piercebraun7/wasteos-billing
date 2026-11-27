@@ -174,12 +174,14 @@ export function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
             <View style={s.totalBar} />
             <View style={{ flex: 1, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 10, paddingHorizontal: 18 }}>
               <View>
-                <Text style={{ fontFamily: "Rethink", fontWeight: 800, fontSize: 14, color: "#FFFFFF", lineHeight: 1.2 }}>Total Amount Due</Text>
+                <Text style={{ fontFamily: "Rethink", fontWeight: 800, fontSize: 14, color: "#FFFFFF", lineHeight: 1.2 }}>{doc.copy ? "Amount Due on This Invoice" : "Total Amount Due"}</Text>
                 <Text style={{ color: "#AEB6C2", fontSize: 8, marginTop: 3 }}>
-                  The full account balance, including this invoice. Due {formatDate(invoice.dueDate)}.
+                  {doc.copy
+                    ? `${doc.copy.receivedCents > 0 ? `${formatCents(invoice.totalCents)} less ${formatCents(doc.copy.receivedCents)} received. ` : ""}Due ${formatDate(invoice.dueDate)}.`
+                    : `The full account balance, including this invoice. Due ${formatDate(invoice.dueDate)}.`}
                 </Text>
               </View>
-              <Text style={{ fontFamily: "Rethink", fontWeight: 800, fontSize: 26, color: "#FFFFFF", lineHeight: 1.1 }}>{formatCents(doc.totalAmountDueCents)}</Text>
+              <Text style={{ fontFamily: "Rethink", fontWeight: 800, fontSize: 26, color: "#FFFFFF", lineHeight: 1.1 }}>{formatCents(doc.copy ? doc.copy.openCents : doc.totalAmountDueCents)}</Text>
             </View>
           </View>
 

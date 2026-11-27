@@ -55,7 +55,6 @@ export default async function InvoicePage({
         invoiceNumber: Number(invoice.invoice_number),
         remainingCents: open,
         dueDate: invoice.due_date,
-        balanceCents: Number(overview.data?.balance_cents ?? open),
         replyTo: settings.data?.email_reply_to ?? null,
         signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
         today: todayInPhoenix(),
@@ -207,13 +206,17 @@ export default async function InvoicePage({
               <p className="text-sm text-mute">
                 {formatCents(open)} is still open. Check that the payment has not arrived before sending.
                 {reminded ? ` The last reminder went out ${formatDate(String(reminded.sent_at).slice(0, 10))}.` : ""}
-                {" A copy of the invoice is attached."}
+                {" A copy of the invoice is attached. When you press Send, the invoice is checked against QuickBooks first, and nothing goes out if it was paid, voided or changed."}
               </p>
               <form action={sendReminder} className="space-y-3">
                 <input type="hidden" name="invoice_id" value={invoice.id} />
                 <input type="hidden" name="return_to" value="invoice" />
                 <input name="subject" defaultValue={reminder.subject} aria-label="Subject" className={inputClass} />
                 <textarea name="body" defaultValue={reminder.text} rows={12} aria-label="Message" className={`${inputClass} h-auto py-3 leading-relaxed`} />
+                <label className="flex items-start gap-2 text-sm text-slate-600">
+                  <input type="checkbox" name="balance_checked" value="yes" className="mt-0.5 size-4 rounded border-line" />
+                  <span>I have checked this property in QuickBooks. Only needed if sending is stopped because the property total differs from QuickBooks.</span>
+                </label>
                 {emailIsConnected() ? <SubmitButton className={secondaryButton}>Send reminder</SubmitButton> : <span className="text-sm text-mute">Email not connected</span>}
               </form>
             </div>

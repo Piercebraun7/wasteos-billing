@@ -13,6 +13,9 @@ import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
 import { isServiceCategory } from "@/lib/services";
 import { InvoicePdf } from "@/lib/pdf/invoice-pdf";
 import { invoiceCopy } from "@/lib/pdf/copy";
+import { confirmWithQuickBooks } from "@/lib/quickbooks/confirm";
+import { connect, qboIsConfigured } from "@/lib/quickbooks/client";
+import { syncFromQuickBooks } from "@/lib/quickbooks/payments";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -175,7 +178,7 @@ export async function sendReminder(fd: FormData) {
 
   const { data: invoice, error } = await supabase
     .from("invoices")
-    .select("id, account_id, invoice_number, status, origin, account:billing_accounts(property:properties(name), contacts:billing_contacts(email, is_active, delivery))")
+    .select("id, account_id, invoice_number, status, origin, qbo_invoice_id, account:billing_accounts(property:properties(name), contacts:billing_contacts(email, is_active, delivery))")
     .eq("id", invoiceId)
     .single();
   if (error) done("error", error.message);
@@ -187,8 +190,12 @@ export async function sendReminder(fd: FormData) {
   const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
   if (to.length === 0) done("error", `${account.property.name} has no one in the To line. Add a contact first.`);
 
+  // Checked against QuickBooks in this same click: nothing goes out on stale numbers.
+  const mismatch = await confirmWithQuickBooks(supabase, [invoice!], fd.get("balance_checked") === "yes");
+  if (mismatch) done("error", mismatch);
+
   // Every reminder carries a copy of the invoice, including ones first sent from QuickBooks.
-  const copy = await invoiceCopy(supabase, { id: invoiceId, account_id: invoice!.account_id, origin: invoice!.origin });
+  const copy = await invoiceCopy(supabase, { id: invoiceId });
   if (!copy) done("error", "The invoice copy could not be prepared, so nothing was sent.");
   const attachments: Attachment[] = [{ filename: `Kaizen Waste Invoice ${invoice!.invoice_number}.pdf`, content: copy! }];
   const sent = await sendEmail({
@@ -225,6 +232,15 @@ export async function dismissReminder(fd: FormData) {
 /** Drafts any late fees that have fallen due. They wait in Review; nothing is charged until approved. */
 export async function checkLateFees() {
   const { supabase } = await requireAdmin();
+  // Payments are read from QuickBooks first. If that cannot be done, no late fee is drafted.
+  if (qboIsConfigured()) {
+    const qbo = await connect(supabase);
+    const audit = "error" in qbo ? qbo : await syncFromQuickBooks(supabase, qbo);
+    if ("error" in audit) {
+      revalidatePath("/", "layout");
+      redirect(`/invoices?view=unpaid&error=${encodeURIComponent(`No late fees were drafted, because QuickBooks could not be checked for payments first: ${audit.error}`)}`);
+    }
+  }
   const run = await draftLateFees(supabase, todayInPhoenix());
   revalidatePath("/", "layout");
   const message = run.created
@@ -237,8 +253,8 @@ export async function checkLateFees() {
 async function noticeInvoices(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"], fd: FormData) {
   const accountId = String(fd.get("account_id") ?? "");
   const ids = String(fd.get("invoice_ids") ?? "").split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id));
-  const { data } = await supabase.from("invoices").select("id, account_id, invoice_number, origin, status").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]).eq("account_id", accountId).in("status", ["sent", "partially_paid"]);
-  return { accountId, invoices: (data ?? []) as { id: string; account_id: string; invoice_number: number; origin: string; status: string }[] };
+  const { data } = await supabase.from("invoices").select("id, account_id, invoice_number, origin, status, qbo_invoice_id, late_fee_for").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]).eq("account_id", accountId).in("status", ["sent", "partially_paid"]);
+  return { accountId, invoices: (data ?? []) as { id: string; account_id: string; invoice_number: number; origin: string; status: string; qbo_invoice_id: string | null; late_fee_for: string | null }[] };
 }
 
 /** Sends one overdue notice for a property, covering every invoice listed on the form. */
@@ -253,6 +269,12 @@ export async function sendOverdueNotice(fd: FormData) {
   if (!subject || !text) done("error", "The notice needs a subject and a message.");
   const { accountId, invoices } = await noticeInvoices(supabase, fd);
   if (invoices.length === 0) done("error", "There is nothing overdue to send a notice for. It may have been paid a moment ago.");
+  if (invoices.some((i) => i.late_fee_for)) done("error", "A notice never covers a late fee invoice. Nothing was sent.");
+  if (invoices.length !== String(fd.get("invoice_ids") ?? "").split(",").filter(Boolean).length) done("error", "Nothing was sent: one of the invoices on this notice has been paid, voided or changed since the page was opened. Look at the notice again.");
+
+  // Checked against QuickBooks in this same click: nothing goes out on stale numbers.
+  const mismatch = await confirmWithQuickBooks(supabase, invoices, fd.get("balance_checked") === "yes");
+  if (mismatch) done("error", mismatch);
 
   const [account, settings] = await Promise.all([
     supabase.from("billing_accounts").select("property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),

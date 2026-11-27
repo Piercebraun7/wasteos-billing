@@ -193,6 +193,20 @@ export default async function QuickBooksPage({ searchParams }: { searchParams: P
             ? `Last checked ${new Date(row.last_synced_at as string).toLocaleString("en-US", { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" })}.`
             : "Not checked yet."}
         </p>
+        <details className="mt-3 rounded-2xl border border-line">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">The rules this audit follows, every time</summary>
+          <ol className="list-decimal space-y-1.5 border-t border-line py-3 pl-9 pr-4 text-sm text-slate-700">
+            <li>QuickBooks is the record of what has been paid. This app never decides that on its own.</li>
+            <li>Every invoice still open in QuickBooks for a linked property is brought in. Open invoices under a customer with no property here are listed by number, never silently skipped.</li>
+            <li>Every invoice linked to QuickBooks, paid ones included, is read fresh from QuickBooks: total, lines, dates, open balance, and whether it is voided or deleted.</li>
+            <li>An invoice that came from QuickBooks is changed here to match. A payment added there is added here; a payment removed there is removed here; a void there is a void here.</li>
+            <li>An invoice issued here is never edited. Its payments follow QuickBooks; any other difference is listed for you to decide.</li>
+            <li>Then the proof: this app is read back and every invoice is compared with QuickBooks to the cent. The report says how many matched, and names any that did not.</li>
+            <li>Each property&apos;s total is compared with its QuickBooks customer balance. A gap, such as a payment not applied to an invoice, is listed.</li>
+            <li>If any step cannot finish, the report says the audit failed. It never reports a pass it did not prove, and no late fee is drafted on unchecked numbers.</li>
+            <li>Before any reminder or overdue notice is emailed, its invoices go through steps 3 to 7 again in that same click. If anything was paid, voided or changed, or does not match, nothing is sent.</li>
+          </ol>
+        </details>
         {row.last_sync_note && (
           <ul className="mt-2 space-y-1.5 text-[15px]">
             {String(row.last_sync_note).split("\n").map((line, i) => (

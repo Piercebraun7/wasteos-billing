@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
+import { invoiceCopy } from "@/lib/pdf/copy";
 import { InvoicePdf } from "@/lib/pdf/invoice-pdf";
 
 export const runtime = "nodejs";
@@ -11,6 +12,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const { data: invoice } = await supabase.from("invoices").select("id, account_id, status, invoice_number").eq("id", id).maybeSingle();
   if (!invoice) return new NextResponse("Invoice not found", { status: 404 });
+
+  // The copy that goes out with a reminder or notice: this one invoice and what is still open on it.
+  if (invoice.status !== "draft" && new URL(request.url).searchParams.get("copy") === "1") {
+    const copy = await invoiceCopy(supabase, invoice);
+    if (!copy) return new NextResponse("The copy could not be prepared", { status: 500 });
+    return new NextResponse(new Uint8Array(copy), {
+      headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="Kaizen Waste Invoice ${invoice.invoice_number}.pdf"`, "Cache-Control": "private, no-store" },
+    });
+  }
 
   // An approved invoice is served from the stored copy, frozen as it was issued.
   if (invoice.status !== "draft") {

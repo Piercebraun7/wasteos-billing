@@ -33,6 +33,8 @@ export type InvoiceDocument = {
     paymentsAndCredits: { date: ISODate; reference: string; amountCents: number }[];
   };
   totalAmountDueCents: number;
+  /** Set on a copy attached to a reminder or notice: it shows only what is still open on this one invoice. */
+  copy?: { openCents: number; receivedCents: number };
   showAch: boolean;
   terms: { netDays: number; lateFeeSentence: string };
 };
