@@ -40,6 +40,8 @@ export function overdueEmail(input: {
       "",
       fee,
       "",
+      input.invoices.length === 1 ? "A copy is attached for your reference." : "A copy of each is attached for your reference.",
+      "",
       "Payment can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018. Please reference the invoice number with your payment.",
       "",
       "If payment has already been sent, thank you, and please disregard this notice. If there is a question about any of these charges, or anything we can do to help get this resolved, we are glad to work with you.",

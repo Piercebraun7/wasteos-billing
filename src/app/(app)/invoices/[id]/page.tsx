@@ -59,7 +59,6 @@ export default async function InvoicePage({
         replyTo: settings.data?.email_reply_to ?? null,
         signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
         today: todayInPhoenix(),
-        sentFromQuickBooksOn: invoice.origin === "quickbooks_import" ? invoice.invoice_date : null,
       })
     : null;
   const canVoid = ["approved", "sent"].includes(invoice.status) && credited === 0 && paid === 0;
@@ -208,7 +207,7 @@ export default async function InvoicePage({
               <p className="text-sm text-mute">
                 {formatCents(open)} is still open. Check that the payment has not arrived before sending.
                 {reminded ? ` The last reminder went out ${formatDate(String(reminded.sent_at).slice(0, 10))}.` : ""}
-                {invoice.origin === "quickbooks_import" ? " This invoice was first sent from QuickBooks, so no copy is attached." : " A copy of the invoice is attached."}
+                {" A copy of the invoice is attached."}
               </p>
               <form action={sendReminder} className="space-y-3">
                 <input type="hidden" name="invoice_id" value={invoice.id} />

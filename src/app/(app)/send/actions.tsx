@@ -12,6 +12,7 @@ import { sendEmail, type Attachment } from "@/lib/email/resend";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
 import { isServiceCategory } from "@/lib/services";
 import { InvoicePdf } from "@/lib/pdf/invoice-pdf";
+import { invoiceCopy } from "@/lib/pdf/copy";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -186,19 +187,10 @@ export async function sendReminder(fd: FormData) {
   const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
   if (to.length === 0) done("error", `${account.property.name} has no one in the To line. Add a contact first.`);
 
-  // An invoice first sent from QuickBooks goes out without a redrawn copy: the customer has the original.
-  const attachments: Attachment[] = [];
-  if (invoice!.origin !== "quickbooks_import") {
-    const stored = await supabase.storage.from("invoices").download(pdfPath(invoice!.account_id, invoiceId));
-    let content: Buffer;
-    if (stored.data) content = Buffer.from(await stored.data.arrayBuffer());
-    else {
-      const doc = await buildInvoiceDocument(supabase, invoiceId);
-      if (!doc) done("error", "The invoice could not be prepared.");
-      content = await renderToBuffer(<InvoicePdf doc={doc!} />);
-    }
-    attachments.push({ filename: `Kaizen Waste Invoice ${invoice!.invoice_number}.pdf`, content });
-  }
+  // Every reminder carries a copy of the invoice, including ones first sent from QuickBooks.
+  const copy = await invoiceCopy(supabase, { id: invoiceId, account_id: invoice!.account_id, origin: invoice!.origin });
+  if (!copy) done("error", "The invoice copy could not be prepared, so nothing was sent.");
+  const attachments: Attachment[] = [{ filename: `Kaizen Waste Invoice ${invoice!.invoice_number}.pdf`, content: copy! }];
   const sent = await sendEmail({
     from: settings?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>",
     to,
@@ -273,11 +265,13 @@ export async function sendOverdueNotice(fd: FormData) {
   if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
   const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings.data?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
 
-  // Copies of invoices made in this app are attached. Ones first sent from QuickBooks are not: the customer has the original.
+  // A copy of every overdue invoice is attached, including ones first sent from QuickBooks.
+  // If any copy cannot be made, nothing goes out: the notice says the copies are attached.
   const attachments: Attachment[] = [];
-  for (const inv of invoices.filter((i) => i.origin !== "quickbooks_import")) {
-    const stored = await supabase.storage.from("invoices").download(pdfPath(inv.account_id, inv.id));
-    if (stored.data) attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content: Buffer.from(await stored.data.arrayBuffer()) });
+  for (const inv of invoices) {
+    const copy = await invoiceCopy(supabase, inv);
+    if (!copy) done("error", `${acct.property.name}: the copy of invoice ${inv.invoice_number} could not be prepared, so nothing was sent.`);
+    attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content: copy! });
   }
   const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
   if ("error" in sent) done("error", `${acct.property.name}: ${sent.error}`);

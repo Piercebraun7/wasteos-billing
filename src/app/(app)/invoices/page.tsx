@@ -145,6 +145,16 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                         <button formAction={dismissOverdueNotice} className="h-11 rounded-full px-4 text-sm font-medium text-slate-600 hover:bg-slate-100">Not needed</button>
                       </div>
                     </div>
+                    <p className="mt-2 text-sm text-mute">
+                      Attached as PDF:{" "}
+                      {n.invoices.map((r, i) => (
+                        <span key={r.id}>
+                          {i > 0 ? ", " : ""}
+                          <a href={`/invoices/${r.id}/pdf`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">Invoice {r.invoice_number}</a>
+                        </span>
+                      ))}
+                      . Click one to see exactly what the customer will get.
+                    </p>
                     {!n.feesCharged && <p className="mt-2 text-sm text-amber-800">No late fee has been approved for this property yet, so the notice says the fee applies, not that it has been added.</p>}
                     <details className="mt-3 rounded-2xl border border-line">
                       <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">Read or edit the notice</summary>

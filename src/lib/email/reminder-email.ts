@@ -17,8 +17,6 @@ export function reminderEmail(input: {
   signoff: string;
   /** Today in Phoenix. Left out, the invoice is treated as past due. */
   today?: string;
-  /** The date the invoice was first sent, when it came from QuickBooks. */
-  sentFromQuickBooksOn?: string | null;
 }): { subject: string; text: string } {
   const { invoiceNumber: n } = input;
   const upcoming = Boolean(input.today && input.dueDate > input.today);
@@ -35,7 +33,7 @@ export function reminderEmail(input: {
       `Amount due on invoice ${n}: ${formatCents(input.remainingCents)}`,
       `Total account balance: ${formatCents(input.balanceCents)}`,
       "",
-      `${input.sentFromQuickBooksOn ? `This invoice was sent to you on ${formatDate(input.sentFromQuickBooksOn)}. Reply to this email if you would like another copy.` : "A copy of the invoice is attached."} Checks can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018.`,
+      `A copy of the invoice is attached. Checks can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018.`,
       "",
       "If payment is already on its way, thank you, and please disregard this note.",
       input.replyTo ? `Questions: reply to this email or write to ${input.replyTo}.` : "Questions: reply to this email.",
