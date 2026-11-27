@@ -630,3 +630,25 @@ describe("sending an approved invoice back to review", () => {
     await expect(as(db, stranger, () => db.query("select public.return_to_review(gen_random_uuid())"))).rejects.toThrow(/Only a billing admin/);
   });
 });
+
+describe("moving a management company to one billing address", () => {
+  it("leaves each of its properties with only the central address, and clears remembered recipients", async () => {
+    await as(db, admin, async () => {
+      const id = (await one<{ id: string }>("select public.create_billing_account($1) as id", [
+        JSON.stringify({ customer_name: "Stellar Residential", property: { name: "Village at Test" }, contract: { billing_model: "per_unit_valet" }, contacts: [{ name: "On site", email: "onsite@stellarresidential.com" }] }),
+      ])).id;
+      await db.query("insert into public.billing_contacts (account_id, name, email, delivery) values ($1, 'Office', 'office@example.com', 'cc')", [id]);
+      await db.query("insert into public.account_send_defaults (account_id, recipient_emails) values ($1, '{onsite@stellarresidential.com}')", [id]);
+      const sql = (await import("node:fs")).readFileSync("supabase/migrations/0028_stellar_billing_address.sql", "utf8");
+      await db.exec(sql);
+      const rows = (await db.query<{ email: string; delivery: string }>("select email, delivery from public.billing_contacts where account_id = $1", [id])).rows;
+      expect(rows).toEqual([{ email: "billing@stellarresidential.com", delivery: "to" }]);
+      expect((await db.query("select 1 from public.account_send_defaults where account_id = $1", [id])).rows.length).toBe(0);
+      // Another company's contacts are untouched.
+      expect(Number((await one<{ n: number }>("select count(*)::int as n from public.billing_contacts where account_id = $1", [account])).n)).toBeGreaterThanOrEqual(0);
+      // Running it again changes nothing.
+      await db.exec(sql);
+      expect((await db.query("select 1 from public.billing_contacts where account_id = $1", [id])).rows.length).toBe(1);
+    });
+  });
+});

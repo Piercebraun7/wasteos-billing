@@ -59,7 +59,9 @@ async function sendForAccount(
     .map((c) => ({ email: c.email.toLowerCase(), cc: c.delivery === "cc" }));
   const ccContacts = new Set(contacts.filter((c) => c.cc).map((c) => c.email));
   // No explicit choice: use who it went to last time, or every contact the first time.
-  const remembered = ((defaults.data?.recipient_emails as string[] | undefined) ?? []).filter((e) => EMAIL.test(e));
+  // Only people who are still contacts on this property: an address that has been removed is never sent to again.
+  const stillContacts = new Set(contacts.map((c) => c.email));
+  const remembered = ((defaults.data?.recipient_emails as string[] | undefined) ?? []).filter((e) => EMAIL.test(e) && stillContacts.has(e.toLowerCase()));
   const picked: Choice = choice ?? {
     to: remembered.length ? remembered : contacts.map((c) => c.email),
     copySelf: defaults.data?.send_copy_to_self ?? false,
