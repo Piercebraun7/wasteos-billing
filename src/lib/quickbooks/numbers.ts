@@ -18,6 +18,18 @@ export function highestNumber(invoices: { DocNumber?: string | null }[]): number
   return Math.max(0, ...numbersUsed(invoices));
 }
 
+/** The highest invoice number in QuickBooks right now, read from its most recent invoices. */
+export async function quickBooksHighest(qbo: { query<T>(sql: string): Promise<T[] | { error: string }> }): Promise<number | { error: string }> {
+  // The highest number is on one of the most recent invoices, whether sorted by when it was made or by its date.
+  const [byCreated, byDate] = await Promise.all([
+    qbo.query<{ DocNumber?: string }>("select DocNumber from Invoice orderby MetaData.CreateTime desc maxresults 200"),
+    qbo.query<{ DocNumber?: string }>("select DocNumber from Invoice orderby TxnDate desc maxresults 200"),
+  ]);
+  if ("error" in byCreated) return byCreated;
+  if ("error" in byDate) return byDate;
+  return highestNumber([...byCreated, ...byDate]);
+}
+
 /**
  * Before an invoice is approved, sets the number it will get to the one after
  * the highest invoice number in QuickBooks, so the two systems share a single
@@ -37,15 +49,9 @@ export async function reserveInvoiceNumber(supabase: SupabaseClient): Promise<st
   const blocked = (why: string) => `Not approved: the invoice number could not be checked against QuickBooks. ${why}`;
   if ("error" in qbo) return blocked(qbo.error);
 
-  // The highest number is on one of the most recent invoices, whether sorted by when it was made or by its date.
-  const [byCreated, byDate] = await Promise.all([
-    qbo.query<{ DocNumber?: string }>("select DocNumber from Invoice orderby MetaData.CreateTime desc maxresults 200"),
-    qbo.query<{ DocNumber?: string }>("select DocNumber from Invoice orderby TxnDate desc maxresults 200"),
-  ]);
-  if ("error" in byCreated) return blocked(byCreated.error);
-  if ("error" in byDate) return blocked(byDate.error);
-  const recent = [...byCreated, ...byDate];
-  let next = highestNumber(recent) + 1;
+  const highest = await quickBooksHighest(qbo);
+  if (typeof highest !== "number") return blocked(highest.error);
+  let next = highest + 1;
 
   // Belt and braces: confirm that number, and the few after it, really are free.
   const used: { DocNumber?: string }[] = [];

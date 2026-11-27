@@ -3,6 +3,8 @@ import { SubmitButton } from "@/components/submit-button";
 import { Card, inputClass, Notice, PageHeader, secondaryButton } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { emailIsConnected } from "@/lib/email/resend";
+import { connect } from "@/lib/quickbooks/client";
+import { quickBooksHighest } from "@/lib/quickbooks/numbers";
 import { setNextInvoiceNumber } from "../review/actions";
 import { sendTestEmail } from "./actions";
 
@@ -13,6 +15,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const connected = emailIsConnected();
   const qboLinked = await supabase.from("qbo_connection").select("id", { count: "exact", head: true });
   const followsQuickBooks = Boolean(process.env.QBO_CLIENT_ID && process.env.QBO_CLIENT_SECRET) && Boolean(qboLinked.count);
+  // Read live from QuickBooks each time this page opens, so it is always the real latest number.
+  let qbHighest: number | null = null;
+  if (followsQuickBooks) {
+    const qbo = await connect(supabase);
+    const highest = "error" in qbo ? qbo : await quickBooksHighest(qbo);
+    if (typeof highest === "number") qbHighest = highest;
+  }
   const automated = Boolean(process.env.CRON_SECRET && process.env.SUPABASE_SECRET_KEY);
   const row = (label: string, value: string, good?: boolean) => (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
@@ -32,7 +41,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         {followsQuickBooks ? (
           <Card title="Invoice numbering" description="Automatic. Each new invoice takes the number after the highest invoice in QuickBooks, checked at the moment you approve it, so the two share one sequence and no number is used twice.">
             {row("Follows", "QuickBooks", true)}
-            {row("Last number set", data?.next_invoice_number == null ? "None yet: set on the first approval" : String(data.next_invoice_number))}
+            {row("Highest invoice in QuickBooks", qbHighest === null ? "Could not be read just now" : String(qbHighest), qbHighest !== null)}
+            {row("Your next invoice will be", qbHighest === null ? "Worked out when you approve" : String(qbHighest + 1))}
             <p className="mt-2 text-sm text-mute">There is nothing to set here. If QuickBooks cannot be reached, an approval is refused until it can, so a number is never guessed.</p>
           </Card>
         ) : (
