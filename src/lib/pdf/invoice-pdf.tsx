@@ -9,14 +9,14 @@ Font.register({ family: "Rethink", fonts: [{ src: FONT_RETHINK_700, fontWeight: 
 Font.register({ family: "RobotoFlex", src: FONT_ROBOTO_FLEX_400 });
 Font.registerHyphenationCallback((word) => [word]);
 
-const MIDNIGHT = "#20242B";
-const TOMATO = "#FF4B37";
+export const MIDNIGHT = "#20242B";
+export const TOMATO = "#FF4B37";
 const ICE = "#E7F0F6";
 const MUTE = "#68707D";
 const LINE = "#DDE3E9";
 const PAD = 44;
 
-const s = StyleSheet.create({
+export const s = StyleSheet.create({
   page: { fontFamily: "RobotoFlex", fontSize: 9.5, color: MIDNIGHT, lineHeight: 1.4, paddingBottom: 46 },
   band: { backgroundColor: MIDNIGHT, paddingHorizontal: PAD, paddingTop: 18, paddingBottom: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center", overflow: "hidden" },
   star: { position: "absolute", width: 230, height: 230, right: -70, top: -95, opacity: 0.16 },

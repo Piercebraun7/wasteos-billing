@@ -12,7 +12,8 @@ import { sendEmail, type Attachment } from "@/lib/email/resend";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
 import { isServiceCategory } from "@/lib/services";
 import { InvoicePdf } from "@/lib/pdf/invoice-pdf";
-import { invoiceCopy } from "@/lib/pdf/copy";
+import { loadOpenInvoices, type OpenInvoice } from "@/lib/billing/open-invoices";
+import { invoiceCopy, statementCopy } from "@/lib/pdf/copy";
 import { confirmWithQuickBooks } from "@/lib/quickbooks/confirm";
 import { connect, qboIsConfigured } from "@/lib/quickbooks/client";
 import { syncFromQuickBooks } from "@/lib/quickbooks/payments";
@@ -190,14 +191,9 @@ export async function sendReminder(fd: FormData) {
   const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
   if (to.length === 0) done("error", `${account.property.name} has no one in the To line. Add a contact first.`);
 
-  // Checked against QuickBooks in this same click: nothing goes out on stale numbers.
-  const mismatch = await confirmWithQuickBooks(supabase, [invoice!], fd.get("balance_checked") === "yes");
-  if (mismatch) done("error", mismatch);
-
-  // Every reminder carries a copy of the invoice, including ones first sent from QuickBooks.
-  const copy = await invoiceCopy(supabase, { id: invoiceId });
-  if (!copy) done("error", "The invoice copy could not be prepared, so nothing was sent.");
-  const attachments: Attachment[] = [{ filename: `Kaizen Waste Invoice ${invoice!.invoice_number}.pdf`, content: copy! }];
+  const prepared = await reminderAttachments(supabase, invoice!.account_id, [invoiceId], fd.get("balance_checked") === "yes");
+  if ("error" in prepared) done("error", prepared.error);
+  const attachments = (prepared as { attachments: Attachment[] }).attachments;
   const sent = await sendEmail({
     from: settings?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>",
     to,
@@ -249,6 +245,36 @@ export async function checkLateFees() {
   redirect(`/invoices?view=unpaid&${run.problems.length ? "error" : "saved"}=${encodeURIComponent(run.problems.length ? `${message} Problems: ${run.problems.join("; ")}` : message)}`);
 }
 
+/**
+ * Everything a reminder or notice carries, prepared only after QuickBooks agrees.
+ * Every open invoice on the property is checked, not only the ones named, because
+ * the email states the total account balance and the statement lists them all.
+ * Attached: a copy of each invoice named, then, when the property has other
+ * invoices open too, a statement of everything open.
+ */
+async function reminderAttachments(supabase: SupabaseClient, accountId: string, namedIds: string[], balanceChecked: boolean): Promise<{ attachments: Attachment[] } | { error: string }> {
+  const before = await loadOpenInvoices(supabase, accountId);
+  if ("error" in before) return { error: `Nothing was sent. ${before.error}` };
+  const mismatch = await confirmWithQuickBooks(supabase, before, balanceChecked);
+  if (mismatch) return { error: mismatch };
+  const open = await loadOpenInvoices(supabase, accountId);
+  if ("error" in open) return { error: `Nothing was sent. ${open.error}` };
+  const named = namedIds.map((id) => open.find((o) => o.id === id));
+  if (named.some((n) => !n)) return { error: "Nothing was sent: an invoice on this reminder has been paid, voided or changed since the page was opened. Look at it again." };
+  const attachments: Attachment[] = [];
+  for (const inv of named as OpenInvoice[]) {
+    const copy = await invoiceCopy(supabase, inv);
+    if (!copy) return { error: `The copy of invoice ${inv.invoice_number} could not be prepared, so nothing was sent.` };
+    attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content: copy });
+  }
+  if (open.length > named.length) {
+    const statement = await statementCopy(supabase, accountId, open, todayInPhoenix());
+    if (!statement) return { error: "The statement of open invoices could not be prepared, so nothing was sent." };
+    attachments.push({ filename: "Kaizen Waste Statement of Open Invoices.pdf", content: statement });
+  }
+  return { attachments };
+}
+
 /** Reads which overdue invoices a notice form covers, keeping only real, unpaid, sent invoices on that property. */
 async function noticeInvoices(supabase: Awaited<ReturnType<typeof requireAdmin>>["supabase"], fd: FormData) {
   const accountId = String(fd.get("account_id") ?? "");
@@ -272,9 +298,9 @@ export async function sendOverdueNotice(fd: FormData) {
   if (invoices.some((i) => i.late_fee_for)) done("error", "A notice never covers a late fee invoice. Nothing was sent.");
   if (invoices.length !== String(fd.get("invoice_ids") ?? "").split(",").filter(Boolean).length) done("error", "Nothing was sent: one of the invoices on this notice has been paid, voided or changed since the page was opened. Look at the notice again.");
 
-  // Checked against QuickBooks in this same click: nothing goes out on stale numbers.
-  const mismatch = await confirmWithQuickBooks(supabase, invoices, fd.get("balance_checked") === "yes");
-  if (mismatch) done("error", mismatch);
+  const prepared = await reminderAttachments(supabase, accountId, invoices.map((i) => i.id), fd.get("balance_checked") === "yes");
+  if ("error" in prepared) done("error", prepared.error);
+  const attachments = (prepared as { attachments: Attachment[] }).attachments;
 
   const [account, settings] = await Promise.all([
     supabase.from("billing_accounts").select("property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
@@ -287,14 +313,6 @@ export async function sendOverdueNotice(fd: FormData) {
   if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
   const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings.data?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
 
-  // A copy of every overdue invoice is attached, including ones first sent from QuickBooks.
-  // If any copy cannot be made, nothing goes out: the notice says the copies are attached.
-  const attachments: Attachment[] = [];
-  for (const inv of invoices) {
-    const copy = await invoiceCopy(supabase, inv);
-    if (!copy) done("error", `${acct.property.name}: the copy of invoice ${inv.invoice_number} could not be prepared, so nothing was sent.`);
-    attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content: copy! });
-  }
   const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
   if ("error" in sent) done("error", `${acct.property.name}: ${sent.error}`);
   const now = new Date().toISOString();

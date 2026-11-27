@@ -9,6 +9,7 @@ import { sendReminder } from "../../send/actions";
 import { requireAdmin } from "@/lib/auth";
 import { monthLabel, todayInPhoenix } from "@/lib/billing/dates";
 import { emailIsConnected } from "@/lib/email/resend";
+import { loadOpenInvoices } from "@/lib/billing/open-invoices";
 import { reminderEmail } from "@/lib/email/reminder-email";
 import { formatDate } from "@/lib/format";
 import { formatCents } from "@/lib/money";
@@ -31,14 +32,14 @@ export default async function InvoicePage({
 
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, is_active, delivery))")
+    .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, property:properties(name), customer:customers(name))")
     .eq("id", id)
     .maybeSingle();
   if (!invoice) notFound();
   const [applied, memos, settings, lastReminder] = await Promise.all([
     supabase.from("payment_applications").select("amount_cents").eq("invoice_id", id),
     supabase.from("credit_memos").select("id, amount_cents, reason, memo_date").eq("invoice_id", id).order("created_at"),
-    supabase.from("app_settings").select("company_phone, company_email, ach_instructions").maybeSingle(),
+    supabase.from("app_settings").select("email_reply_to, email_signoff").maybeSingle(),
     supabase.from("email_sends").select("sent_at, recipients").eq("invoice_id", id).eq("kind", "reminder").order("sent_at", { ascending: false }).limit(1),
   ]);
   const credits = (memos.data ?? []) as { id: string; amount_cents: number; reason: string; memo_date: string }[];
@@ -48,14 +49,16 @@ export default async function InvoicePage({
   const posted = ["approved", "sent", "partially_paid"].includes(invoice.status);
   const canRemind = ["sent", "partially_paid"].includes(invoice.status) && open > 0;
   const reminded = (lastReminder.data ?? []).find((r) => (r.recipients as string[] | null)?.length);
+  const accountOpen = canRemind ? await loadOpenInvoices(supabase, invoice.account.id) : [];
+  const openList = "error" in accountOpen ? [] : accountOpen;
   const reminder = canRemind
     ? reminderEmail({
         propertyName: invoice.account.property.name,
-        invoiceNumber: Number(invoice.invoice_number),
-        remainingCents: open,
-        dueDate: invoice.due_date,
-        toNames: ((invoice.account.contacts ?? []) as { name: string; is_active: boolean; delivery: string }[]).filter((c) => c.is_active && c.delivery !== "cc").map((c) => c.name),
-        achOnInvoice: Boolean(String(settings.data?.ach_instructions ?? "").trim()),
+        invoices: [{ number: Number(invoice.invoice_number), dueDate: invoice.due_date, openCents: open }],
+        balanceCents: openList.length ? openList.reduce((sum, o) => sum + o.openCents, 0) : open,
+        hasStatement: openList.some((o) => o.id !== invoice.id),
+        replyTo: settings.data?.email_reply_to ?? null,
+        signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
         today: todayInPhoenix(),
       })
     : null;
@@ -205,7 +208,9 @@ export default async function InvoicePage({
               <p className="text-sm text-mute">
                 {formatCents(open)} is still open. Check that the payment has not arrived before sending.
                 {reminded ? ` The last reminder went out ${formatDate(String(reminded.sent_at).slice(0, 10))}.` : ""}
-                {" A copy of the invoice is attached. When you press Send, the invoice is checked against QuickBooks first, and nothing goes out if it was paid, voided or changed."}
+                {" A copy of the invoice is attached"}
+                {openList.some((o) => o.id !== invoice.id) ? <>, along with a <a href={`/invoices/statement?account=${invoice.account.id}`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">statement of everything open on the account</a></> : null}
+                {". When you press Send, every open invoice on this property is checked against QuickBooks first, and nothing goes out if anything was paid, voided or changed."}
               </p>
               <form action={sendReminder} className="space-y-3">
                 <input type="hidden" name="invoice_id" value={invoice.id} />

@@ -1,7 +1,9 @@
 import { renderToBuffer } from "@react-pdf/renderer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildInvoiceDocument } from "./build";
+import type { OpenInvoice } from "../billing/open-invoices";
 import { InvoicePdf } from "./invoice-pdf";
+import { StatementPdf } from "./statement-pdf";
 
 /**
  * The PDF copy of an issued invoice, for attaching to a reminder or notice.
@@ -23,4 +25,27 @@ export async function invoiceCopy(supabase: SupabaseClient, invoice: { id: strin
   const received = [...(applied.data ?? []), ...(credited.data ?? [])].reduce((s, r) => s + Number(r.amount_cents), 0);
   doc.copy = { openCents: Math.max(0, doc.invoice.totalCents - received), receivedCents: received };
   return renderToBuffer(<InvoicePdf doc={doc} />);
+}
+
+/** The statement PDF: every invoice a property still has open, with lines and what remains on each. */
+export async function statementCopy(supabase: SupabaseClient, accountId: string, invoices: OpenInvoice[], today: string): Promise<Buffer | null> {
+  const [account, settings] = await Promise.all([
+    supabase.from("billing_accounts").select("property:properties(*), customer:customers(name)").eq("id", accountId).single(),
+    supabase.from("app_settings").select("company_name, remittance_address, company_phone, company_email").maybeSingle(),
+  ]);
+  if (account.error || invoices.length === 0) return null;
+  const a = account.data as unknown as { property: { name: string; address_line1: string | null; address_line2: string | null; city: string | null; state: string | null; postal_code: string | null }; customer: { name: string } };
+  const cityLine = [a.property.city, [a.property.state, a.property.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return renderToBuffer(
+    <StatementPdf doc={{
+      propertyName: a.property.name, clientName: a.customer.name,
+      addressLines: [a.property.address_line1, a.property.address_line2, cityLine].filter((l): l is string => Boolean(l)),
+      date: today, invoices,
+      company: {
+        name: settings.data?.company_name ?? "Kaizen Waste, LLC",
+        remittanceAddress: settings.data?.remittance_address ?? "3459 E Pasadena Ave, Phoenix, AZ 85018",
+        phone: settings.data?.company_phone ?? null, email: settings.data?.company_email ?? null,
+      },
+    }} />,
+  );
 }

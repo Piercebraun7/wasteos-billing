@@ -2,7 +2,7 @@ import Link from "next/link";
 import { InvoiceTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
 import { Empty, inputClass, Notice, PageHeader, primaryButton, Stat } from "@/components/ui";
-import { overdueEmail } from "@/lib/email/overdue-email";
+import { reminderEmail } from "@/lib/email/reminder-email";
 import { emailIsConnected } from "@/lib/email/resend";
 import { requireAdmin } from "@/lib/auth";
 import { addDays, monthLabel, todayInPhoenix } from "@/lib/billing/dates";
@@ -24,7 +24,7 @@ type Row = {
   kind: string;
   service_category: string | null;
   total_cents: number;
-  account: { property: { name: string }; customer: { name: string }; contacts: { name: string; is_active: boolean; delivery: string }[] | null };
+  account: { property: { name: string }; customer: { name: string } };
 };
 
 const VIEWS = ["unpaid", "overdue", "paid", "all"] as const;
@@ -40,13 +40,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const [invoicesRes, applications, credits, reminded, settings, feeLines] = await Promise.all([
     supabase
       .from("invoices")
-      .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name), contacts:billing_contacts(name, is_active, delivery))")
+      .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name))")
       .neq("status", "draft")
       .order("invoice_date", { ascending: false }),
     supabase.from("payment_applications").select("invoice_id, amount_cents"),
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
-    supabase.from("app_settings").select("company_phone, company_email, ach_instructions, overdue_grace_days").maybeSingle(),
+    supabase.from("app_settings").select("email_reply_to, email_signoff, overdue_grace_days").maybeSingle(),
     supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee"),
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
@@ -114,16 +114,21 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             </form>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            An invoice gets {graceDays} days past its due date. After that, its property gets one past due notice covering every overdue invoice, with a copy of each attached. It never mentions a late fee. Each one waits for you, and when you press Send the invoices are checked against QuickBooks first: if anything was paid, voided or changed, nothing goes out. Late fees are drafted separately for you to approve in Review.
+            An invoice gets {graceDays} days past its due date. After that, its property gets one reminder covering every overdue invoice, with a copy of each attached. If the property has other invoices open too, a statement listing everything open is attached as well. Each one waits for you, and when you press Send every open invoice on the property is checked against QuickBooks first: if anything was paid, voided or changed, nothing goes out. Late fees are drafted separately for you to approve in Review.
           </p>
           <ul className="mt-4 space-y-3">
             {notices.map((n) => {
-              const email = overdueEmail({
+              // Everything this property has been sent that is still open, which is what the statement lists.
+              const accountOpen = open.filter((r) => r.account_id === n.accountId && ["sent", "partially_paid"].includes(r.status));
+              const hasStatement = accountOpen.length > n.invoices.length;
+              const email = reminderEmail({
                 propertyName: n.name,
                 invoices: n.invoices.map((r) => ({ number: Number(r.invoice_number), dueDate: r.due_date, openCents: r.remaining })),
-                toNames: (n.invoices[0].account.contacts ?? []).filter((c) => c.is_active && c.delivery !== "cc").map((c) => c.name),
+                balanceCents: accountOpen.reduce((sum, r) => sum + r.remaining, 0),
+                hasStatement,
+                replyTo: settings.data?.email_reply_to ?? null,
+                signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
                 today,
-                achOnInvoice: Boolean(String(settings.data?.ach_instructions ?? "").trim()),
               });
               return (
                 <li key={n.accountId} className="rounded-2xl border border-line bg-white p-4">
@@ -148,6 +153,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                           <a href={`/invoices/${r.id}/pdf?copy=1`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">Invoice {r.invoice_number}</a>
                         </span>
                       ))}
+                      {hasStatement ? <>, and a <a href={`/invoices/statement?account=${n.accountId}`} target="_blank" rel="noreferrer" className="font-medium text-ink underline">statement of everything open</a></> : null}
                       . Click one to see exactly what the customer will get.
                     </p>
                     {n.carriesFee.length > 0 && <p className="mt-2 text-sm text-amber-800">Invoice {n.carriesFee.join(", ")} has a late fee line on it from QuickBooks, so its attached copy will show that line.</p>}
