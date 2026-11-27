@@ -1,3 +1,4 @@
+import { QuickBooksSync } from "@/components/quickbooks-sync";
 import { SettingsTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, inputClass, Notice, PageHeader, secondaryButton } from "@/components/ui";
@@ -32,7 +33,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Set once" title="Settings" />
+      <PageHeader eyebrow="Set once" title="Settings" action={<QuickBooksSync supabase={supabase} />} />
       <SettingsTabs current="general" />
       {saved && <Notice kind="ok">{saved}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}

@@ -1,3 +1,4 @@
+import { QuickBooksSync } from "@/components/quickbooks-sync";
 import { headers } from "next/headers";
 import { SettingsTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
@@ -34,7 +35,7 @@ export default async function QuickBooksPage({ searchParams }: { searchParams: P
 
   const shell = (children: React.ReactNode) => (
     <div className="space-y-6">
-      <PageHeader eyebrow="Set once" title="Settings" description="Approved invoices post to QuickBooks so your books match. The billing app sends the email; QuickBooks does not." />
+      <PageHeader eyebrow="Set once" title="Settings" description="Approved invoices post to QuickBooks so your books match. The billing app sends the email; QuickBooks does not." action={<QuickBooksSync supabase={supabase} />} />
       <SettingsTabs current="quickbooks" />
       {saved && <Notice kind="ok">{saved}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}

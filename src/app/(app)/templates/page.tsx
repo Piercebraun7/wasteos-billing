@@ -1,3 +1,4 @@
+import { QuickBooksSync } from "@/components/quickbooks-sync";
 import { SettingsTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, dangerButton, Field, inputClass, Notice, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
@@ -24,7 +25,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Set once" title="Settings" description="What prints on an invoice. One template covers every property; give a property its own when a customer needs something different." />
+      <PageHeader eyebrow="Set once" title="Settings" description="What prints on an invoice. One template covers every property; give a property its own when a customer needs something different." action={<QuickBooksSync supabase={supabase} />} />
       <SettingsTabs current="templates" />
       {saved && <Notice kind="ok">{saved}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
