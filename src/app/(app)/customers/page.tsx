@@ -1,3 +1,4 @@
+import { remindersSent } from "@/lib/billing/reminders-sent";
 import Link from "next/link";
 import { Empty, Monogram, Notice, PageHeader, Stat } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
@@ -30,6 +31,7 @@ export default async function AccountsListPage() {
       stats: accountStats(data.invoices.filter((i) => i.account_id === a.id), data.payments.filter((p) => p.account_id === a.id), data.credits.filter((c) => c.account_id === a.id), today),
     }))
     .sort((a, b) => b.stats.outstandingCents - a.stats.outstandingCents || a.account.property.name.localeCompare(b.account.property.name));
+  const sentReminders = await remindersSent(supabase);
   const outstanding = rows.reduce((s, r) => s + r.stats.outstandingCents, 0);
   const overdue = rows.reduce((s, r) => s + r.stats.overdueCents, 0);
   const monthly = rows.reduce((s, r) => s + r.monthly, 0);
@@ -60,7 +62,10 @@ export default async function AccountsListPage() {
                     <Monogram name={a.property.name} />
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-ink">{a.property.name}</span>
-                      <span className="block truncate text-sm text-mute">{a.customer.name}</span>
+                      <span className="block truncate text-sm text-mute">
+                        {a.customer.name}
+                        {stats.outstandingCents > 0 && sentReminders.byAccount.has(a.id) && <span className="ml-2 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-violet-200">Reminder sent {formatDate(sentReminders.byAccount.get(a.id)!)}</span>}
+                      </span>
                     </span>
                   </span>
                   <span className="text-lg font-semibold tabular-nums text-ink md:text-right">{formatCents(stats.outstandingCents)}</span>

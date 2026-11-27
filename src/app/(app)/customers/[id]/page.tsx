@@ -1,3 +1,4 @@
+import { remindersSent } from "@/lib/billing/reminders-sent";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, Empty, Eyebrow, Notice, primaryButton, secondaryButton, Stat } from "@/components/ui";
@@ -51,6 +52,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   for (const f of feeLines.data ?? []) feeByInvoice.set(f.invoice_id as string, (feeByInvoice.get(f.invoice_id as string) ?? 0) + Number(f.amount_cents));
   const lateFeesOpen = stats.invoices.reduce((s, i) => s + Math.min(i.openCents, feeByInvoice.get(i.id) ?? 0), 0);
 
+  const sentReminders = await remindersSent(supabase, id);
   const view = show === "open" || show === "paid" ? show : "all";
   const shown = stats.invoices.filter((i) => (view === "open" ? i.openCents > 0 : view === "paid" ? i.state === "Paid" : true));
   const to = account.contacts.filter((c) => c.is_active && c.delivery !== "cc");
@@ -158,6 +160,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
                       <span className="flex items-center gap-2 font-medium text-ink">
                         <span className="size-2.5 rounded-full" style={{ backgroundColor: SERVICES[category].hex }} aria-hidden />
                         {i.invoice_number ?? "No number"} <span className="font-normal text-mute">· {SERVICES[category].short}</span>
+                        {i.openCents > 0 && sentReminders.byInvoice.has(i.id) && <span className="ml-2 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-violet-200">Reminder sent {formatDate(sentReminders.byInvoice.get(i.id)!)}</span>}
                       </span>
                       <span className="text-sm text-slate-700">{formatDate(i.invoice_date)}</span>
                       <span className="text-sm text-slate-700">{formatDate(i.due_date)}{i.lastPaidOn && i.state === "Paid" ? ` · paid ${formatDate(i.lastPaidOn)}` : ""}</span>

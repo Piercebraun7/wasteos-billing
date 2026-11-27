@@ -5,6 +5,7 @@ import { Empty, inputClass, Notice, PageHeader, primaryButton, Stat } from "@/co
 import { reminderEmail } from "@/lib/email/reminder-email";
 import { emailIsConnected } from "@/lib/email/resend";
 import { requireAdmin } from "@/lib/auth";
+import { remindersSent } from "@/lib/billing/reminders-sent";
 import { addDays, monthLabel, todayInPhoenix } from "@/lib/billing/dates";
 import { formatDate } from "@/lib/format";
 import { formatCents } from "@/lib/money";
@@ -51,6 +52,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
   const feeLineIds = new Set((feeLines.data ?? []).map((l) => l.invoice_id as string));
+  const sentReminders = await remindersSent(supabase);
   const alreadyReminded = new Set((reminded.data ?? []).map((r) => r.invoice_id as string));
   const connected = emailIsConnected();
   const reduced = new Map<string, number>();
@@ -205,7 +207,10 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                         <span className="lg:hidden">{r.invoice_number} · </span>
                         {r.account.property.name}
                       </span>
-                      <span className="block truncate text-sm text-mute">{r.account.customer.name}</span>
+                      <span className="block truncate text-sm text-mute">
+                        {r.account.customer.name}
+                        {r.remaining > 0 && sentReminders.byInvoice.has(r.id) && <span className="ml-2 inline-block rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-violet-200">Reminder sent {formatDate(sentReminders.byInvoice.get(r.id)!)}</span>}
+                      </span>
                     </span>
                     <span className="hidden min-w-0 items-center gap-2 text-[15px] text-slate-600 lg:flex">
                       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: service.hex }} aria-hidden />
