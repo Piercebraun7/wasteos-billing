@@ -24,7 +24,7 @@ export function howToPay(achOnInvoice: boolean): string {
     : "You can pay by check mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018.";
 }
 
-/** The closing block: name, title, then phone and email on one line. */
-export function signature(input: { phone: string | null; email: string | null }): string[] {
-  return ["Thank you for your partnership,", "", "Pierce Braun", "Co-Founder and CEO, Kaizen Waste", [input.phone, input.email].filter(Boolean).join(" · ")].filter((l, i) => i < 4 || l);
+/** The closing block. */
+export function signature(): string[] {
+  return ["Thank you,", "Kaizen Development Team"];
 }

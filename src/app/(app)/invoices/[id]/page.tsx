@@ -56,8 +56,6 @@ export default async function InvoicePage({
         dueDate: invoice.due_date,
         toNames: ((invoice.account.contacts ?? []) as { name: string; is_active: boolean; delivery: string }[]).filter((c) => c.is_active && c.delivery !== "cc").map((c) => c.name),
         achOnInvoice: Boolean(String(settings.data?.ach_instructions ?? "").trim()),
-        phone: settings.data?.company_phone ?? null,
-        email: settings.data?.company_email ?? null,
         today: todayInPhoenix(),
       })
     : null;

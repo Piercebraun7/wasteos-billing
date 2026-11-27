@@ -14,8 +14,6 @@ export function reminderEmail(input: {
   dueDate: string;
   toNames: string[];
   achOnInvoice: boolean;
-  phone: string | null;
-  email: string | null;
   /** Today in Phoenix. */
   today: string;
 }): { subject: string; text: string } {
@@ -32,11 +30,9 @@ export function reminderEmail(input: {
         ? `Our records show that invoice ${n} for ${input.propertyName}, in the amount of ${formatCents(input.remainingCents)}, is due on ${formatDate(input.dueDate)}.`
         : `Our records show that invoice ${n} for ${input.propertyName}, in the amount of ${formatCents(input.remainingCents)}, was due on ${formatDate(input.dueDate)} and is now ${days(daysPastDue(input.dueDate, input.today))} past due.`,
       "",
-      `${upcoming ? "" : "Could you confirm when we can expect payment? "}If it has already been sent, thank you, and please disregard this note. The invoice is attached for reference. ${howToPay(input.achOnInvoice)}`,
+      `${upcoming ? "" : "Please confirm whether payment is on the way, or when we can expect it. "}The invoice is attached. ${howToPay(input.achOnInvoice)}`,
       "",
-      "If anything on the invoice looks off, reply here and we will sort it out right away.",
-      "",
-      ...signature(input),
+      ...signature(),
     ].join("\n"),
   };
 }

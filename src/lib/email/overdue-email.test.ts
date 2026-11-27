@@ -3,7 +3,7 @@ import { daysPastDue, greeting } from "./notice-parts";
 import { overdueEmail } from "./overdue-email";
 import { reminderEmail } from "./reminder-email";
 
-const base = { propertyName: "Village at Carver Mtn.", toNames: ["Melanie Ortiz"], today: "2027-01-15", achOnInvoice: false, phone: "(602) 341-5575", email: "invoices@kaizen-waste.com" };
+const base = { propertyName: "Village at Carver Mtn.", toNames: ["Melanie Ortiz"], today: "2027-01-15", achOnInvoice: false };
 
 describe("past due notice", () => {
   it("states one invoice plainly, with how late it is", () => {
@@ -11,8 +11,9 @@ describe("past due notice", () => {
     expect(e.subject).toBe("Past Due: Kaizen Waste Invoice 2004 for Village at Carver Mtn.");
     expect(e.text).toContain("Hi Melanie,");
     expect(e.text).toContain("invoice 2004 for Village at Carver Mtn., in the amount of $3,400.00, was due on Dec 31, 2026 and is now 15 days past due.");
-    expect(e.text).toContain("Could you confirm when we can expect payment?");
-    expect(e.text.split("\n").slice(-3)).toEqual(["Pierce Braun", "Co-Founder and CEO, Kaizen Waste", "(602) 341-5575 · invoices@kaizen-waste.com"]);
+    expect(e.text).toContain("Please confirm whether payment is on the way, or when we can expect it.");
+    expect(e.text).not.toMatch(/looks off|Pierce/);
+    expect(e.text.split("\n").slice(-2)).toEqual(["Thank you,", "Kaizen Development Team"]);
   });
   it("covers several invoices in one email, with the total", () => {
     const e = overdueEmail({ ...base, invoices: [{ number: 2004, dueDate: "2026-12-31", openCents: 340000 }, { number: 2011, dueDate: "2027-01-09", openCents: 70000 }] });
@@ -38,7 +39,7 @@ describe("single invoice reminder", () => {
     const early = reminderEmail({ ...base, invoiceNumber: 7, remainingCents: 5000, dueDate: "2027-01-20" });
     expect(early.subject).toBe("Reminder: Kaizen Waste Invoice 7 for Village at Carver Mtn. is due Jan 20, 2027");
     expect(early.text).not.toContain("past due");
-    expect(early.text).not.toContain("when we can expect payment");
+    expect(early.text).not.toContain("Please confirm");
   });
 });
 

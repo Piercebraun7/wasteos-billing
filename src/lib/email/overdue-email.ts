@@ -17,8 +17,6 @@ export function overdueEmail(input: {
   toNames: string[];
   today: string;
   achOnInvoice: boolean;
-  phone: string | null;
-  email: string | null;
 }): { subject: string; text: string } {
   const one = input.invoices.length === 1;
   const first = input.invoices[0];
@@ -41,11 +39,9 @@ export function overdueEmail(input: {
       "",
       ...opening,
       "",
-      `Could you confirm when we can expect payment? If it has already been sent, thank you, and please disregard this note. ${one ? "The invoice is" : "The invoices are"} attached for reference. ${howToPay(input.achOnInvoice)}`,
+      `Please confirm whether payment is on the way, or when we can expect it. ${one ? "The invoice is" : "The invoices are"} attached. ${howToPay(input.achOnInvoice)}`,
       "",
-      `If anything on ${one ? "the invoice" : "an invoice"} looks off, reply here and we will sort it out right away.`,
-      "",
-      ...signature(input),
+      ...signature(),
     ].join("\n"),
   };
 }

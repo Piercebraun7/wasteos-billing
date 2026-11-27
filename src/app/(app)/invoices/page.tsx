@@ -124,8 +124,6 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 toNames: (n.invoices[0].account.contacts ?? []).filter((c) => c.is_active && c.delivery !== "cc").map((c) => c.name),
                 today,
                 achOnInvoice: Boolean(String(settings.data?.ach_instructions ?? "").trim()),
-                phone: settings.data?.company_phone ?? null,
-                email: settings.data?.company_email ?? null,
               });
               return (
                 <li key={n.accountId} className="rounded-2xl border border-line bg-white p-4">
