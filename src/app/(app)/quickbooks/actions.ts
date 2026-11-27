@@ -101,5 +101,6 @@ export async function checkNow() {
   if ("error" in result) done("error", result.error);
   const r = result as Exclude<typeof result, { error: string }>;
   revalidatePath("/", "layout");
-  done(r.problems.length ? "error" : "saved", syncNote(r));
+  const lines = syncNote(r).split("\n");
+  done(r.problems.length ? "error" : "saved", lines.length > 3 ? `${lines.slice(0, 3).join(" ")} The full report is on the Payments card below.` : lines.join(" "));
 }

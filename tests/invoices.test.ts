@@ -652,3 +652,100 @@ describe("moving a management company to one billing address", () => {
     });
   });
 });
+
+describe("the QuickBooks audit", () => {
+  const line = (amount: number, description = "October service") => ({ description, quantity: 1, unit_price_cents: amount, amount_cents: amount, line_type: "flat" });
+  const mirror = (qbo: string, number: number, total = 186250, open = 186250) => JSON.stringify({
+    number, qbo_id: qbo, account_id: account, invoice_date: "2026-11-02", due_date: "2026-12-02", total_cents: total, open_cents: open, service: "valet", lines: [line(total)],
+  });
+  const audit = async (p: Record<string, unknown>) => (await one<{ r: string }>("select public.audit_qbo_invoice($1) as r", [JSON.stringify(p)])).r;
+  const seen = (qbo: string, total: number, open: number, extra: Record<string, unknown> = {}) => ({ qbo_id: qbo, exists: true, voided: false, total_cents: total, open_cents: open, invoice_date: "2026-11-02", due_date: "2026-12-02", lines: [line(total)], payment_date: "2026-11-20", payment_reference: "5501", payment_id: `pay-${qbo}-${open}`, ...extra });
+  const state = async (qbo: string) => one<{ status: string; total_cents: number; paid: number }>(
+    "select status, total_cents, coalesce((select sum(amount_cents) from public.payment_applications pa where pa.invoice_id = i.id), 0) as paid from public.invoices i where qbo_invoice_id = $1", [qbo]);
+
+  it("leaves an invoice alone when QuickBooks agrees", async () => {
+    await as(db, admin, async () => {
+      await db.query("select public.import_qbo_open_invoice($1)", [mirror("q1", 5001)]);
+      const before = await balance();
+      expect(await audit(seen("q1", 186250, 186250))).toBe("unchanged");
+      expect(await balance()).toBe(before);
+    });
+  });
+
+  it("records a payment, then takes it back off if QuickBooks removes it", async () => {
+    await as(db, admin, async () => {
+      await db.query("select public.import_qbo_open_invoice($1)", [mirror("q2", 5002)]);
+      const before = await balance();
+      expect(await audit(seen("q2", 186250, 0))).toBe("changed:paid:186250");
+      expect(await balance()).toBe(before - 186250);
+      expect(await state("q2")).toMatchObject({ status: "paid" });
+      // The payment is moved off the invoice in QuickBooks.
+      expect(await audit(seen("q2", 186250, 186250))).toBe("changed:unpaid:-186250");
+      expect(await balance()).toBe(before);
+      const s = await state("q2");
+      expect(s.status).toBe("sent");
+      expect(Number(s.paid)).toBe(0);
+      // And a part payment afterwards.
+      expect(await audit(seen("q2", 186250, 100000))).toBe("changed:paid:86250");
+      expect(await balance()).toBe(before - 86250);
+      expect((await state("q2")).status).toBe("partially_paid");
+    });
+  });
+
+  it("follows an invoice whose amount was changed in QuickBooks", async () => {
+    await as(db, admin, async () => {
+      await db.query("select public.import_qbo_open_invoice($1)", [mirror("q3", 5003)]);
+      const before = await balance();
+      expect(await audit(seen("q3", 150000, 150000))).toBe("changed:amount");
+      expect(await balance()).toBe(before - 36250);
+      const s = await state("q3");
+      expect(Number(s.total_cents)).toBe(150000);
+      expect(Number((await one<{ n: number }>("select sum(amount_cents) as n from public.invoice_lines l join public.invoices i on i.id = l.invoice_id where i.qbo_invoice_id = 'q3'")).n)).toBe(150000);
+      // Checking again changes nothing more.
+      expect(await audit(seen("q3", 150000, 150000))).toBe("unchanged");
+      expect(await balance()).toBe(before - 36250);
+    });
+  });
+
+  it("voids the copy here when the invoice is voided or deleted in QuickBooks, payments included", async () => {
+    await as(db, admin, async () => {
+      const before = await balance();
+      await db.query("select public.import_qbo_open_invoice($1)", [mirror("q4", 5004)]);
+      await audit(seen("q4", 186250, 100000));
+      expect(await balance()).toBe(before + 100000);
+      expect(await audit({ qbo_id: "q4", exists: false })).toBe("voided");
+      expect(await balance()).toBe(before);
+      expect((await state("q4")).status).toBe("void");
+      expect(await audit({ qbo_id: "q4", exists: false })).toBe("unchanged");
+    });
+  });
+
+  it("never edits an invoice issued here: payments follow QuickBooks, a changed total is reported", async () => {
+    await as(db, admin, async () => {
+      await db.query("update public.app_settings set next_invoice_number = coalesce(next_invoice_number, 2000) where singleton");
+      const id = (await one<{ id: string }>("select public.create_draft_invoice($1) as id", [draft("2029-01-01", 300000)])).id;
+      await db.query("select public.approve_invoice($1)", [id]);
+      await db.query("update public.invoices set status = 'sent', qbo_invoice_id = 'q5' where id = $1", [id]);
+      const before = await balance();
+      expect(await audit(seen("q5", 300000, 0))).toBe("paid:300000");
+      expect(await balance()).toBe(before - 300000);
+      expect((await state("q5")).status).toBe("paid");
+      expect(await audit(seen("q5", 300000, 300000))).toBe("unpaid:300000");
+      expect(await balance()).toBe(before);
+      expect(await audit(seen("q5", 309000, 309000))).toMatch(/^differs:its total is \$3,090\.00 in QuickBooks and \$3,000\.00 here/);
+      expect(Number((await state("q5")).total_cents)).toBe(300000);
+      expect(await audit({ qbo_id: "q5", exists: false })).toMatch(/^differs:it is no longer in QuickBooks/);
+      expect((await state("q5")).status).toBe("sent");
+    });
+  });
+
+  it("is refused for anyone who is not a billing admin, and an ordinary edit of a mirror is still blocked", async () => {
+    await expect(as(db, stranger, () => db.query("select public.audit_qbo_invoice($1)", [JSON.stringify({ qbo_id: "x" })]))).rejects.toThrow(/Only a billing admin/);
+    await as(db, admin, async () => {
+      await db.query("select public.import_qbo_open_invoice($1)", [mirror("q6", 5006)]);
+      await db.exec("savepoint s");
+      await expect(db.query("update public.invoices set total_cents = 1, subtotal_cents = 1 where qbo_invoice_id = 'q6'")).rejects.toThrow(/cannot be edited/);
+      await db.exec("rollback to savepoint s");
+    });
+  });
+});

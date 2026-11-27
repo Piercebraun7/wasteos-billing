@@ -185,14 +185,21 @@ export default async function QuickBooksPage({ searchParams }: { searchParams: P
       )}
 
       <Card
-        title="Payments"
-        description="Payments are recorded in QuickBooks, which sees your bank account. Once a day the app asks QuickBooks what has been paid and marks each invoice here to match, linked to its payment and check number. It also brings in any invoice newly created in QuickBooks."
+        title="QuickBooks audit"
+        description="A full audit against QuickBooks, once a day and whenever you click the button. Every linked invoice is compared: amount, lines, dates, what has been paid, and whether it still exists. Invoices that came from QuickBooks are updated to match. Invoices issued here are never edited: their payments follow QuickBooks, and any other difference is listed for you."
       >
         <p className="text-[15px] text-slate-700">
           {row.last_synced_at
-            ? `Last checked ${new Date(row.last_synced_at as string).toLocaleString("en-US", { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" })}. ${row.last_sync_note ?? ""}`
+            ? `Last checked ${new Date(row.last_synced_at as string).toLocaleString("en-US", { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" })}.`
             : "Not checked yet."}
         </p>
+        {row.last_sync_note && (
+          <ul className="mt-2 space-y-1.5 text-[15px]">
+            {String(row.last_sync_note).split("\n").map((line, i) => (
+              <li key={i} className={line.startsWith("Needs a look") ? "text-amber-800" : line.startsWith("Problem") ? "text-red-700" : "text-slate-700"}>{line}</li>
+            ))}
+          </ul>
+        )}
         {!automatic && <p className="mt-2 text-sm text-amber-700">The daily check is not switched on yet: it needs CRON_SECRET and SUPABASE_SECRET_KEY in Vercel. Until then, use the button.</p>}
         <form action={checkNow} className="mt-3">
           <SubmitButton className={primaryButton}>Check QuickBooks now</SubmitButton>
