@@ -39,7 +39,7 @@ export default async function InvoicePage({
   const [applied, memos, settings, lastReminder] = await Promise.all([
     supabase.from("payment_applications").select("amount_cents").eq("invoice_id", id),
     supabase.from("credit_memos").select("id, amount_cents, reason, memo_date").eq("invoice_id", id).order("created_at"),
-    supabase.from("app_settings").select("email_reply_to, email_signoff").maybeSingle(),
+    supabase.from("app_settings").select("email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("email_sends").select("sent_at, recipients").eq("invoice_id", id).eq("kind", "reminder").order("sent_at", { ascending: false }).limit(1),
   ]);
   const credits = (memos.data ?? []) as { id: string; amount_cents: number; reason: string; memo_date: string }[];
@@ -57,8 +57,7 @@ export default async function InvoicePage({
         invoices: [{ number: Number(invoice.invoice_number), dueDate: invoice.due_date, openCents: open }],
         balanceCents: openList.length ? openList.reduce((sum, o) => sum + o.openCents, 0) : open,
         hasStatement: openList.some((o) => o.id !== invoice.id),
-        replyTo: settings.data?.email_reply_to ?? null,
-        signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
+        settings: settings.data,
         today: todayInPhoenix(),
       })
     : null;

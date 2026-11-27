@@ -114,7 +114,7 @@ export function noticeEmail(row: IncreaseRow, replyTo: string | null): { subject
       "",
       `The new rate will first appear on the invoice for ${monthLabel(row.effective)} service. Nothing changes before then.`,
       "",
-      replyTo ? `If you have any questions, reply to this email or write to ${replyTo}.` : "If you have any questions, reply to this email.",
+      `If you have any questions, write to ${replyTo ?? "invoices@kaizen-waste.com"} or call (602) 341-5575.`,
       "",
       "Thank you for your business,",
       "Kaizen Development Team",

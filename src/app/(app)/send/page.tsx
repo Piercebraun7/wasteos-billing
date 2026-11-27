@@ -23,7 +23,7 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
     supabase.from("billing_accounts").select("id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, email, is_active, delivery)"),
     supabase.from("account_send_defaults").select("*"),
     supabase.from("email_sends").select("*").order("sent_at", { ascending: false }).limit(60),
-    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, always_cc").maybeSingle(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, always_cc, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("account_overview").select("account_id, balance_cents"),
     supabase.from("send_holds").select("invoice_id"),
   ]);
@@ -124,7 +124,7 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
           propertyName: account.property.name,
           invoices: list.map((i) => ({ number: Number(i.invoice_number), totalCents: Number(i.total_cents), dueDate: i.due_date, serviceMonth: i.service_month, kind: i.kind })),
           balanceCents: balances.get(account.id) ?? 0,
-          replyTo: settings.data?.email_reply_to ?? null,
+          settings: settings.data,
         });
         return (
           <section key={account.id} className="rounded-3xl border border-line bg-white p-5 shadow-[0_1px_2px_rgb(16_24_40/0.04)] sm:p-7">

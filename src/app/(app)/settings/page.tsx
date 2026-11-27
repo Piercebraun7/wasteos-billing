@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { QuickBooksSync } from "@/components/quickbooks-sync";
 import { SettingsTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
@@ -62,6 +63,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {row("Replies go to", data?.email_reply_to ?? "Not set")}
           {row("Always copied on customer emails", ((data?.always_cc as string[] | null) ?? []).join(", ") || "No one")}
           {row("Send to JR copies", data?.copy_address ?? "Not set")}
+          <p className="mt-3 border-t border-line pt-4 text-sm">
+            <Link href="/settings/emails" className="font-medium text-ink underline">Change the wording of customer emails</Link>
+            <span className="text-mute"> · invoices and reminders</span>
+          </p>
           {connected && (
             <form action={sendTestEmail} className="mt-3 border-t border-line pt-4">
               <SubmitButton className={secondaryButton}>Send a test email to myself</SubmitButton>

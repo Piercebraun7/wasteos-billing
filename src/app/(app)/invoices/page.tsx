@@ -47,7 +47,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     supabase.from("payment_applications").select("invoice_id, amount_cents"),
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
-    supabase.from("app_settings").select("email_reply_to, email_signoff, overdue_grace_days").maybeSingle(),
+    supabase.from("app_settings").select("overdue_grace_days, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee"),
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
@@ -128,8 +128,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 invoices: n.invoices.map((r) => ({ number: Number(r.invoice_number), dueDate: r.due_date, openCents: r.remaining })),
                 balanceCents: accountOpen.reduce((sum, r) => sum + r.remaining, 0),
                 hasStatement,
-                replyTo: settings.data?.email_reply_to ?? null,
-                signoff: settings.data?.email_signoff ?? "Kaizen Development Team",
+                settings: settings.data,
                 today,
               });
               return (

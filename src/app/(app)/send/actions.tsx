@@ -48,7 +48,7 @@ async function sendForAccount(
   const [account, invoicesRes, settings, defaults, overview] = await Promise.all([
     supabase.from("billing_accounts").select("id, property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
     invoiceQuery,
-    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, always_cc").maybeSingle(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, always_cc, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("account_send_defaults").select("*").eq("account_id", accountId).maybeSingle(),
     supabase.from("account_overview").select("balance_cents").eq("account_id", accountId).maybeSingle(),
   ]);
@@ -101,7 +101,7 @@ async function sendForAccount(
     propertyName,
     invoices: invoices.map((i) => ({ number: Number(i.invoice_number), totalCents: Number(i.total_cents), dueDate: i.due_date, serviceMonth: i.service_month, kind: i.kind })),
     balanceCents: Number(overview.data?.balance_cents ?? 0),
-    replyTo,
+    settings: settings.data,
   });
   // Wording edited on the Send page replaces the standard wording for this email only.
   const subject = custom?.subject.trim() || standard.subject;
