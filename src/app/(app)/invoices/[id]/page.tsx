@@ -1,3 +1,5 @@
+import { CopyRuleSelect } from "@/components/copy-rule-select";
+import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Card, Eyebrow, Notice, dangerButton, inputClass, secondaryButton } from "@/components/ui";
@@ -39,7 +41,7 @@ export default async function InvoicePage({
   const [applied, memos, settings, lastReminder] = await Promise.all([
     supabase.from("payment_applications").select("amount_cents").eq("invoice_id", id),
     supabase.from("credit_memos").select("id, amount_cents, reason, memo_date").eq("invoice_id", id).order("created_at"),
-    supabase.from("app_settings").select("email_templates, company_email, company_phone, email_signoff").maybeSingle(),
+    supabase.from("app_settings").select("email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("email_sends").select("sent_at, recipients").eq("invoice_id", id).eq("kind", "reminder").order("sent_at", { ascending: false }).limit(1),
   ]);
   const credits = (memos.data ?? []) as { id: string; amount_cents: number; reason: string; memo_date: string }[];
@@ -216,6 +218,7 @@ export default async function InvoicePage({
                 <input type="hidden" name="return_to" value="invoice" />
                 <input name="subject" defaultValue={reminder.subject} aria-label="Subject" className={inputClass} />
                 <textarea name="body" defaultValue={reminder.text} rows={12} aria-label="Message" className={`${inputClass} h-auto py-3 leading-relaxed`} />
+                <CopyRuleSelect rules={readRules(settings.data?.email_rules)} />
                 <label className="flex items-start gap-2 text-sm text-slate-600">
                   <input type="checkbox" name="balance_checked" value="yes" className="mt-0.5 size-4 rounded border-line" />
                   <span>I have checked this property in QuickBooks. Only needed if sending is stopped because the property total differs from QuickBooks.</span>

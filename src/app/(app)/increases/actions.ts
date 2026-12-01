@@ -59,7 +59,7 @@ export async function decideIncrease(fd: FormData) {
     const to = base!.contacts.filter((c) => !c.cc).map((c) => c.email);
     if (to.length === 0) back("error", `${base!.propertyName} has no one in the To line. Add a contact first.`);
     const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle();
-    const { cc, bcc } = copiesFor(settings?.email_rules, "notice", to, base!.contacts.filter((c) => c.cc).map((c) => c.email));
+    const { cc, bcc } = copiesFor(settings?.email_rules, field(fd, "copy_rule") || null, to, base!.contacts.filter((c) => c.cc).map((c) => c.email));
     // The email states the rate at the percent chosen just now.
     const perUnit = base!.currentRateCents !== null;
     const newRate = perUnit ? raise(base!.currentRateCents!, bps!) : null;

@@ -1,6 +1,6 @@
 "use server";
 
-import { parseAddresses, RULES } from "@/lib/email/copies";
+import { parseAddresses, readRules, type CopyRule } from "@/lib/email/copies";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
@@ -31,26 +31,51 @@ export async function sendTestEmail() {
   done("saved", `Test sent to ${user.email}. Check your inbox, then reply to it to test the replies inbox.`);
 }
 
-/** Saves who is copied on customer emails, and where replies go. */
-export async function saveEmailRules(fd: FormData) {
+const settingsDone = (kind: "saved" | "error", message: string): never => {
+  revalidatePath("/", "layout");
+  redirect(`/settings?${kind}=${encodeURIComponent(message)}#email-rules`);
+};
+
+/** Adds a named copy rule, or saves changes to one. The Default rule keeps its name. */
+export async function saveCopyRule(fd: FormData) {
   const { supabase } = await requireAdmin();
-  const done = (kind: "saved" | "error", message: string): never => {
-    revalidatePath("/", "layout");
-    redirect(`/settings?${kind}=${encodeURIComponent(message)}`);
-  };
-  const rules: Record<string, { cc: string[]; bcc: string[] }> = {};
-  const bad: string[] = [];
-  for (const key of Object.keys(RULES)) {
-    const cc = parseAddresses(String(fd.get(`${key}_cc`) ?? ""));
-    const bcc = parseAddresses(String(fd.get(`${key}_bcc`) ?? ""));
-    bad.push(...cc.bad, ...bcc.bad);
-    rules[key] = { cc: cc.good, bcc: bcc.good.filter((e) => !cc.good.includes(e)) };
-  }
+  const id = String(fd.get("rule_id") ?? "");
+  const name = id === "default" ? "Default" : String(fd.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!name) settingsDone("error", "Give the rule a name, for example Ops team.");
+  const cc = parseAddresses(String(fd.get("cc") ?? ""));
+  const bcc = parseAddresses(String(fd.get("bcc") ?? ""));
+  const bad = [...cc.bad, ...bcc.bad];
+  if (bad.length) settingsDone("error", `Not saved. ${bad.join(", ")} ${bad.length === 1 ? "is not an email address" : "are not email addresses"}. Separate addresses with commas.`);
+  const { data, error: readError } = await supabase.from("app_settings").select("email_rules").maybeSingle();
+  if (readError) settingsDone("error", readError.message);
+  const rules = readRules(data?.email_rules);
+  if (rules.some((r) => r.id !== id && r.name.toLowerCase() === name.toLowerCase())) settingsDone("error", `There is already a rule named ${name}.`);
+  const rule: CopyRule = { id: id || `r${Date.now().toString(36)}`, name, cc: cc.good, bcc: bcc.good.filter((e) => !cc.good.includes(e)) };
+  const next = id ? rules.map((r) => (r.id === id ? rule : r)) : [...rules, rule];
+  if (id && !rules.some((r) => r.id === id)) settingsDone("error", "That rule no longer exists.");
+  const { error } = await supabase.from("app_settings").update({ email_rules: { profiles: next } }).eq("singleton", true);
+  if (error) settingsDone("error", error.message);
+  settingsDone("saved", id ? `${name} saved.` : `${name} added. Pick it under Internal copies when you send.`);
+}
+
+/** Removes a named copy rule. Default cannot be removed. */
+export async function deleteCopyRule(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const id = String(fd.get("rule_id") ?? "");
+  if (id === "default") settingsDone("error", "The Default rule cannot be removed. You can empty it.");
+  const { data } = await supabase.from("app_settings").select("email_rules").maybeSingle();
+  const rules = readRules(data?.email_rules);
+  const { error } = await supabase.from("app_settings").update({ email_rules: { profiles: rules.filter((r) => r.id !== id) } }).eq("singleton", true);
+  if (error) settingsDone("error", error.message);
+  settingsDone("saved", "Rule removed.");
+}
+
+/** Saves the address replies go to. */
+export async function saveReplyTo(fd: FormData) {
+  const { supabase } = await requireAdmin();
   const reply = parseAddresses(String(fd.get("reply_to") ?? ""));
-  bad.push(...reply.bad);
-  if (bad.length) done("error", `Not saved. ${bad.join(", ")} ${bad.length === 1 ? "is not an email address" : "are not email addresses"}. Separate addresses with commas.`);
-  if (reply.good.length > 1) done("error", "Not saved. Replies can go to one address only.");
-  const { error } = await supabase.from("app_settings").update({ email_rules: rules, email_reply_to: reply.good[0] ?? null }).eq("singleton", true);
-  if (error) done("error", error.message);
-  done("saved", "Email rules saved. They apply to every email sent from now on.");
+  if (reply.bad.length || reply.good.length > 1) settingsDone("error", "Not saved. Enter one email address for replies.");
+  const { error } = await supabase.from("app_settings").update({ email_reply_to: reply.good[0] ?? null }).eq("singleton", true);
+  if (error) settingsDone("error", error.message);
+  settingsDone("saved", "Reply address saved.");
 }

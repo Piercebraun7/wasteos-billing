@@ -1,3 +1,5 @@
+import { CopyRuleSelect } from "@/components/copy-rule-select";
+import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { PropertyTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
@@ -25,7 +27,7 @@ export default async function IncreasesPage({ searchParams }: { searchParams: Pr
   const today = todayInPhoenix();
   const [rows, settings] = await Promise.all([
     listIncreases(supabase, "2000-01-01", addDays(today, 366)),
-    supabase.from("app_settings").select("email_reply_to").maybeSingle(),
+    supabase.from("app_settings").select("email_reply_to, email_rules").maybeSingle(),
   ]);
   const connected = emailIsConnected();
   // For each contract: the next increase still ahead, and the most recent one that passed without a decision.
@@ -117,6 +119,7 @@ export default async function IncreasesPage({ searchParams }: { searchParams: Pr
               </SubmitButton>
               <button name="intent" value="skip" className="h-11 rounded-full px-4 text-sm font-medium text-red-600 hover:bg-red-50">Skip this year</button>
 
+              <CopyRuleSelect rules={readRules(settings.data?.email_rules)} className="mt-3" />
               <details className="mt-2 w-full rounded-2xl border border-line">
                 <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">Read or edit the notice email</summary>
                 <div className="space-y-3 border-t border-line p-4">

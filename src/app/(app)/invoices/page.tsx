@@ -1,3 +1,5 @@
+import { CopyRuleSelect } from "@/components/copy-rule-select";
+import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { InvoiceTabs } from "@/components/section-tabs";
 import { SubmitButton } from "@/components/submit-button";
@@ -47,7 +49,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     supabase.from("payment_applications").select("invoice_id, amount_cents"),
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
-    supabase.from("app_settings").select("overdue_grace_days, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
+    supabase.from("app_settings").select("overdue_grace_days, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee"),
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
@@ -55,6 +57,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const sentReminders = await remindersSent(supabase);
   const alreadyReminded = new Set((reminded.data ?? []).map((r) => r.invoice_id as string));
   const connected = emailIsConnected();
+  const copyRules = readRules(settings.data?.email_rules);
   const reduced = new Map<string, number>();
   for (const r of [...(applications.data ?? []), ...(credits.data ?? [])]) {
     if (r.invoice_id) reduced.set(r.invoice_id, (reduced.get(r.invoice_id) ?? 0) + Number(r.amount_cents));
@@ -158,6 +161,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       . Click one to see exactly what the customer will get.
                     </p>
                     {n.carriesFee.length > 0 && <p className="mt-2 text-sm text-amber-800">Invoice {n.carriesFee.join(", ")} has a late fee line on it from QuickBooks, so its attached copy will show that line.</p>}
+                    <CopyRuleSelect rules={copyRules} className="mt-2" />
                     <label className="mt-2 flex items-start gap-2 text-sm text-slate-600">
                       <input type="checkbox" name="balance_checked" value="yes" className="mt-0.5 size-4 rounded border-line" />
                       <span>I have checked this property in QuickBooks. Only needed if sending is stopped because the property total differs from QuickBooks.</span>

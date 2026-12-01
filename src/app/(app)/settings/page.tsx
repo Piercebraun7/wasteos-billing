@@ -8,8 +8,8 @@ import { emailIsConnected } from "@/lib/email/resend";
 import { connect } from "@/lib/quickbooks/client";
 import { quickBooksHighest } from "@/lib/quickbooks/numbers";
 import { setNextInvoiceNumber } from "../review/actions";
-import { readRules, RULES, type RuleKey } from "@/lib/email/copies";
-import { saveEmailRules, sendTestEmail } from "./actions";
+import { readRules } from "@/lib/email/copies";
+import { deleteCopyRule, saveCopyRule, saveReplyTo, sendTestEmail } from "./actions";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { supabase } = await requireAdmin();
@@ -62,24 +62,37 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card title="Email">
           {row("Sending", connected ? "Connected" : "Not connected yet", connected)}
           {row("Invoices are sent from", data?.email_sender ?? "Not set")}
-          <form action={saveEmailRules} className="mt-1 border-t border-line pt-4">
-            <p className="text-sm font-semibold text-ink">Who is copied</p>
-            <p className="text-sm text-mute">Separate addresses with commas. CC is visible to the customer. BCC is a blind copy the customer does not see. Each property&apos;s own contacts are set on the Contacts page and are added to these.</p>
+          <div id="email-rules" className="mt-1 scroll-mt-6 border-t border-line pt-4">
+            <p className="text-sm font-semibold text-ink">Internal copy rules</p>
+            <p className="text-sm text-mute">Who inside Kaizen is copied when an email goes to a customer. Make as many named rules as you like and pick one when you send; Default is used unless you pick another. CC is visible to the customer. BCC is a blind copy the customer does not see. Separate addresses with commas.</p>
             <div className="mt-3 space-y-3">
-              {(Object.keys(RULES) as RuleKey[]).map((key) => (
-                <div key={key} className="grid gap-2 sm:grid-cols-[11rem_1fr_1fr] sm:items-center">
-                  <span className="text-sm text-slate-700" title={RULES[key].help}>{RULES[key].label}</span>
-                  <input name={`${key}_cc`} defaultValue={rules[key].cc.join(", ")} placeholder="CC: no one" aria-label={`${RULES[key].label}, CC`} className={inputClass} />
-                  <input name={`${key}_bcc`} defaultValue={rules[key].bcc.join(", ")} placeholder="BCC: no one" aria-label={`${RULES[key].label}, BCC`} className={inputClass} />
-                </div>
+              {rules.map((r) => (
+                <form key={r.id} action={saveCopyRule} className="grid gap-2 rounded-2xl border border-line p-3 lg:grid-cols-[10rem_1fr_1fr_auto] lg:items-center">
+                  <input type="hidden" name="rule_id" value={r.id} />
+                  {r.id === "default"
+                    ? <span className="px-1 text-[15px] font-semibold text-ink">Default</span>
+                    : <input name="name" defaultValue={r.name} aria-label="Rule name" className={inputClass} />}
+                  <input name="cc" defaultValue={r.cc.join(", ")} placeholder="CC: no one" aria-label={`${r.name}, CC`} className={inputClass} />
+                  <input name="bcc" defaultValue={r.bcc.join(", ")} placeholder="BCC: no one" aria-label={`${r.name}, BCC`} className={inputClass} />
+                  <span className="flex gap-2">
+                    <SubmitButton className={secondaryButton}>Save</SubmitButton>
+                    {r.id !== "default" && <button formAction={deleteCopyRule} className="h-11 rounded-full px-3 text-sm font-medium text-red-600 hover:bg-red-50">Remove</button>}
+                  </span>
+                </form>
               ))}
-              <div className="grid gap-2 sm:grid-cols-[11rem_1fr] sm:items-center">
-                <span className="text-sm text-slate-700">Replies go to</span>
-                <input name="reply_to" defaultValue={data?.email_reply_to ?? ""} placeholder="invoices@kaizen-waste.com" aria-label="Replies go to" className={inputClass} />
-              </div>
+              <form action={saveCopyRule} className="grid gap-2 rounded-2xl border border-dashed border-line p-3 lg:grid-cols-[10rem_1fr_1fr_auto] lg:items-center">
+                <input name="name" placeholder="New rule name" aria-label="New rule name" className={inputClass} />
+                <input name="cc" placeholder="CC: no one" aria-label="New rule, CC" className={inputClass} />
+                <input name="bcc" placeholder="BCC: no one" aria-label="New rule, BCC" className={inputClass} />
+                <SubmitButton className={secondaryButton}>Add rule</SubmitButton>
+              </form>
             </div>
-            <div className="mt-3"><SubmitButton className={secondaryButton}>Save email rules</SubmitButton></div>
-          </form>
+            <form action={saveReplyTo} className="mt-4 grid gap-2 sm:grid-cols-[10rem_1fr_auto] sm:items-center">
+              <span className="px-1 text-sm text-slate-700">Replies go to</span>
+              <input name="reply_to" defaultValue={data?.email_reply_to ?? ""} placeholder="invoices@kaizen-waste.com" aria-label="Replies go to" className={inputClass} />
+              <SubmitButton className={secondaryButton}>Save</SubmitButton>
+            </form>
+          </div>
           <p className="mt-3 border-t border-line pt-4 text-sm">
             <Link href="/settings/emails" className="font-medium text-ink underline">Change the wording of customer emails</Link>
             <span className="text-mute"> · invoices and reminders</span>

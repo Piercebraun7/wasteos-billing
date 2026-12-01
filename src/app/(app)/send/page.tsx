@@ -1,3 +1,4 @@
+import { CopyRuleSelect } from "@/components/copy-rule-select";
 import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { SubmitButton } from "@/components/submit-button";
@@ -42,6 +43,7 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
     .filter((g) => g.account)
     .sort((a, b) => a.account.property.name.localeCompare(b.account.property.name));
   const connected = emailIsConnected();
+  const copyRules = readRules(settings.data?.email_rules);
 
   // One row per email in the log, even when it carried several invoices.
   const seen = new Set<string>();
@@ -61,8 +63,9 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
         description={`Approved invoices, ready to ship. One email per property with every invoice attached, sent from ${settings.data?.email_sender ?? "invoices@kaizen-waste.com"}.`}
         action={
           groups.length > 0 && connected ? (
-            <form action={sendAll}>
+            <form action={sendAll} className="flex flex-wrap items-center justify-end gap-3">
               <input type="hidden" name="service" value={view} />
+              <CopyRuleSelect rules={copyRules} />
               <SubmitButton className={primaryButton}>
                 Send {groups.length} {view === "all" ? "" : `${SERVICES[view].short.toLowerCase()} `}email{groups.length === 1 ? "" : "s"}
               </SubmitButton>
@@ -180,16 +183,9 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
                   <p className="text-xs text-mute">Changes apply to this email only. The invoice PDFs are attached automatically. Send all uses the standard wording.</p>
                 </div>
               </details>
-              <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
+              <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_auto_auto_auto_auto] lg:items-center">
                 <input name="extra" placeholder="Add another email address (optional)" aria-label="Another email address" className={inputClass} />
-                {(() => {
-                  const r = readRules(settings.data?.email_rules);
-                  const cc = [...new Set([...r.all.cc, ...r.invoice.cc])];
-                  const bcc = [...new Set([...r.all.bcc, ...r.invoice.bcc])];
-                  return cc.length + bcc.length > 0 ? (
-                    <span className="text-sm text-mute">{cc.length ? `Always CC: ${cc.join(", ")}. ` : ""}{bcc.length ? `Always BCC: ${bcc.join(", ")}.` : ""}</span>
-                  ) : null;
-                })()}
+                <CopyRuleSelect rules={copyRules} />
                 <label className="flex items-center gap-2 text-sm text-slate-600">
                   <input type="checkbox" name="copy_self" defaultChecked={last?.send_copy_to_self ?? false} className="size-4" /> Send copy to myself
                 </label>

@@ -1,22 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { copiesFor, parseAddresses, readRules } from "./copies";
+import { copiesFor, describeRule, parseAddresses, readRules, ruleFor } from "./copies";
 
-const rules = { all: { cc: [], bcc: ["Owner@kaizen.test", "jr@kaizen.test"] }, reminder: { cc: ["ar@kaizen.test"], bcc: ["jr@kaizen.test"] } };
+const stored = { profiles: [
+  { id: "x1", name: "Ops team", cc: ["ops@kaizen.test"], bcc: [] },
+  { id: "default", name: "Default", cc: [], bcc: ["Owner@kaizen.test", "jr@kaizen.test"] },
+] };
 
-describe("who is copied on a customer email", () => {
-  it("adds the standing BCC to every kind, and the kind's own rule on top", () => {
-    expect(copiesFor(rules, "invoice", ["pm@prop.test"], ["cc@prop.test"])).toEqual({ cc: ["cc@prop.test"], bcc: ["owner@kaizen.test", "jr@kaizen.test"] });
-    expect(copiesFor(rules, "reminder", ["pm@prop.test"], [])).toEqual({ cc: ["ar@kaizen.test"], bcc: ["owner@kaizen.test", "jr@kaizen.test"] });
+describe("named rules for who is copied", () => {
+  it("lists Default first, and uses it when nothing is picked", () => {
+    expect(readRules(stored).map((r) => r.name)).toEqual(["Default", "Ops team"]);
+    expect(copiesFor(stored, undefined, ["pm@prop.test"], ["cc@prop.test"])).toMatchObject({ cc: ["cc@prop.test"], bcc: ["owner@kaizen.test", "jr@kaizen.test"] });
+    expect(ruleFor(stored, "gone").id).toBe("default");
+  });
+  it("uses the rule picked", () => {
+    expect(copiesFor(stored, "x1", ["pm@prop.test"], [])).toMatchObject({ cc: ["ops@kaizen.test"], bcc: [] });
   });
   it("never lists the same person twice", () => {
-    const out = copiesFor(rules, "invoice", ["jr@kaizen.test"], ["owner@kaizen.test"]);
-    expect(out).toEqual({ cc: ["owner@kaizen.test"], bcc: [] });
+    expect(copiesFor(stored, "default", ["jr@kaizen.test"], ["owner@kaizen.test"])).toMatchObject({ cc: ["owner@kaizen.test"], bcc: [] });
   });
-  it("copes with nothing stored, and with junk", () => {
-    expect(copiesFor(null, "notice", ["a@b.co"], [])).toEqual({ cc: [], bcc: [] });
-    expect(readRules({ all: { bcc: ["not an email", "x@y.co"] } }).all.bcc).toEqual(["x@y.co"]);
+  it("always has a Default, even with nothing stored, and carries over the earlier layout", () => {
+    expect(readRules(null)).toEqual([{ id: "default", name: "Default", cc: [], bcc: [] }]);
+    expect(readRules({ all: { cc: [], bcc: ["a@b.co"] } })[0].bcc).toEqual(["a@b.co"]);
   });
-  it("splits typed addresses and names the bad ones", () => {
+  it("describes a rule and splits typed addresses", () => {
+    expect(describeRule(readRules(stored)[0])).toBe("Default: BCC owner@kaizen.test, jr@kaizen.test");
     expect(parseAddresses("a@b.co, C@D.co;  nope  a@b.co")).toEqual({ good: ["a@b.co", "c@d.co"], bad: ["nope"] });
   });
 });

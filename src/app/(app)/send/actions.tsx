@@ -42,6 +42,7 @@ async function sendForAccount(
   choice: Choice | null,
   service: string,
   custom: { subject: string; text: string } | null = null,
+  copyRule: string | null = null,
 ): Promise<string | null> {
   let invoiceQuery = supabase.from("invoices").select("id, invoice_number, total_cents, due_date, service_month, kind").eq("account_id", accountId).eq("status", "approved").order("invoice_number");
   // Sending from one service's queue only sends that service's invoices.
@@ -76,7 +77,7 @@ async function sendForAccount(
   const chosen = [...new Set(picked.to.map((e) => e.trim().toLowerCase()).filter((e) => EMAIL.test(e)))];
   const to = chosen.filter((e) => !ccContacts.has(e));
   if (to.length === 0) return `${propertyName}: there is no one in the To line. Add a contact on the Contacts page.`;
-  const { cc, bcc } = copiesFor(settings.data?.email_rules, "invoice", to, chosen.filter((e) => ccContacts.has(e)), [picked.copySelf ? userEmail : "", picked.copyJr ? (settings.data?.copy_address ?? "") : ""]);
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, copyRule, to, chosen.filter((e) => ccContacts.has(e)), [picked.copySelf ? userEmail : "", picked.copyJr ? (settings.data?.copy_address ?? "") : ""]);
 
   const attachments: Attachment[] = [];
   for (const inv of invoices) {
@@ -130,6 +131,7 @@ export async function sendOne(fd: FormData) {
     { to: [...fd.getAll("to").map(String), ...extra], copySelf: fd.get("copy_self") === "on", copyJr: fd.get("copy_jr") === "on" },
     service,
     { subject: String(fd.get("subject") ?? ""), text: String(fd.get("body") ?? "") },
+    String(fd.get("copy_rule") ?? "") || null,
   );
   if (problem) back("error", problem, service);
   back("saved", "Sent.", service);
@@ -147,7 +149,7 @@ export async function sendAll(fd: FormData) {
   let sent = 0;
   const problems: string[] = [];
   for (const accountId of accounts) {
-    const problem = await sendForAccount(supabase, user.email ?? "", accountId, null, service);
+    const problem = await sendForAccount(supabase, user.email ?? "", accountId, null, service, null, String(fd.get("copy_rule") ?? "") || null);
     if (problem) problems.push(problem);
     else sent++;
   }
@@ -183,7 +185,7 @@ export async function sendReminder(fd: FormData) {
   const contacts = account.contacts.filter((c) => c.is_active);
   const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
   const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle();
-  const { cc, bcc } = copiesFor(settings?.email_rules, "reminder", to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
+  const { cc, bcc } = copiesFor(settings?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
   if (to.length === 0) done("error", `${account.property.name} has no one in the To line. Add a contact first.`);
 
   const prepared = await reminderAttachments(supabase, invoice!.account_id, [invoiceId], fd.get("balance_checked") === "yes");
@@ -307,7 +309,7 @@ export async function sendOverdueNotice(fd: FormData) {
   const contacts = acct.contacts.filter((c) => c.is_active);
   const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
   if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
-  const { cc, bcc } = copiesFor(settings.data?.email_rules, "reminder", to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
 
   const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, bcc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
   if ("error" in sent) done("error", `${acct.property.name}: ${sent.error}`);
