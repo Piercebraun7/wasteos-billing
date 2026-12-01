@@ -1,3 +1,4 @@
+import { EmailChips } from "@/components/email-chips";
 import Link from "next/link";
 import { QuickBooksSync } from "@/components/quickbooks-sync";
 import { SettingsTabs } from "@/components/section-tabs";
@@ -64,26 +65,26 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {row("Invoices are sent from", data?.email_sender ?? "Not set")}
           <div id="email-rules" className="mt-1 scroll-mt-6 border-t border-line pt-4">
             <p className="text-sm font-semibold text-ink">Internal copy rules</p>
-            <p className="text-sm text-mute">Who inside Kaizen is copied when an email goes to a customer. Make as many named rules as you like and pick one when you send; Default is used unless you pick another. CC is visible to the customer. BCC is a blind copy the customer does not see. Separate addresses with commas.</p>
+            <p className="text-sm text-mute">Who inside Kaizen is copied when an email goes to a customer. Make as many named rules as you like and pick one when you send; Default is used unless you pick another. CC is visible to the customer. BCC is a blind copy the customer does not see. Each address shows in full with an x to remove it. To add one, type it and press Enter. Adding or removing an address saves straight away.</p>
             <div className="mt-3 space-y-3">
               {rules.map((r) => (
-                <form key={r.id} action={saveCopyRule} className="grid gap-2 rounded-2xl border border-line p-3 lg:grid-cols-[10rem_1fr_1fr_auto] lg:items-center">
+                <form key={r.id} action={saveCopyRule} className="grid gap-2 rounded-2xl border border-line p-3 lg:grid-cols-[10rem_1fr_1fr_auto] lg:items-start">
                   <input type="hidden" name="rule_id" value={r.id} />
                   {r.id === "default"
                     ? <span className="px-1 text-[15px] font-semibold text-ink">Default</span>
                     : <input name="name" defaultValue={r.name} aria-label="Rule name" className={inputClass} />}
-                  <input name="cc" defaultValue={r.cc.join(", ")} placeholder="CC: no one" aria-label={`${r.name}, CC`} className={inputClass} />
-                  <input name="bcc" defaultValue={r.bcc.join(", ")} placeholder="BCC: no one" aria-label={`${r.name}, BCC`} className={inputClass} />
+                  <EmailChips key={`cc-${r.cc.join()}`} name="cc" label="CC" initial={r.cc} autoSave />
+                  <EmailChips key={`bcc-${r.bcc.join()}`} name="bcc" label="BCC" initial={r.bcc} autoSave />
                   <span className="flex gap-2">
-                    <SubmitButton className={secondaryButton}>Save</SubmitButton>
-                    {r.id !== "default" && <button formAction={deleteCopyRule} className="h-11 rounded-full px-3 text-sm font-medium text-red-600 hover:bg-red-50">Remove</button>}
+                    {r.id !== "default" && <SubmitButton className={secondaryButton}>Save name</SubmitButton>}
+                    {r.id !== "default" && <button formAction={deleteCopyRule} className="h-11 rounded-full px-3 text-sm font-medium text-red-600 hover:bg-red-50">Remove rule</button>}
                   </span>
                 </form>
               ))}
-              <form action={saveCopyRule} className="grid gap-2 rounded-2xl border border-dashed border-line p-3 lg:grid-cols-[10rem_1fr_1fr_auto] lg:items-center">
+              <form key={`new-${rules.length}`} action={saveCopyRule} className="grid gap-2 rounded-2xl border border-dashed border-line p-3 lg:grid-cols-[10rem_1fr_1fr_auto] lg:items-center">
                 <input name="name" placeholder="New rule name" aria-label="New rule name" className={inputClass} />
-                <input name="cc" placeholder="CC: no one" aria-label="New rule, CC" className={inputClass} />
-                <input name="bcc" placeholder="BCC: no one" aria-label="New rule, BCC" className={inputClass} />
+                <EmailChips name="cc" label="CC" initial={[]} />
+                <EmailChips name="bcc" label="BCC" initial={[]} />
                 <SubmitButton className={secondaryButton}>Add rule</SubmitButton>
               </form>
             </div>
