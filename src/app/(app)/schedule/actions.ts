@@ -202,3 +202,43 @@ export async function removeIncrease(fd: FormData) {
   revalidatePath("/increases");
   back(accountId, "saved", `The ${monthName(key.effective_month)} increase is taken away. Invoices already made are unchanged; the next one is billed at the rate without it.`);
 }
+
+/**
+ * Moves the month a confirmed rate increase starts. The percent, the note and
+ * the date its notice was sent all stay exactly as they were.
+ */
+export async function moveIncrease(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const accountId = text(fd, "account_id");
+  const contractId = text(fd, "contract_id");
+  const from = text(fd, "effective_month");
+  if (!MONTH.test(text(fd, "month"))) back(accountId, "error", "Choose the month the increase should start.");
+  const to = `${text(fd, "month")}-01`;
+  if (to === from) back(accountId, "saved", "No change: it already starts that month.");
+
+  const { data: contract } = await supabase.from("contracts").select("account_id, start_date").eq("id", contractId).single();
+  if (!contract || contract.account_id !== accountId) back(accountId, "error", "That contract does not belong to this property.");
+  const start = contract!.start_date as string | null;
+  if (start && to <= start.slice(0, 8) + "01") back(accountId, "error", "An increase has to start after the month service started.");
+
+  const { data: rows, error } = await supabase.from("rate_increases").select("id, effective_month, status").eq("contract_id", contractId).in("effective_month", [from, to]);
+  if (error) back(accountId, "error", error.message);
+  const moving = (rows ?? []).find((r) => r.effective_month === from && r.status === "confirmed");
+  if (!moving) back(accountId, "error", "That increase could not be found. It may already have been changed.");
+  const inTheWay = (rows ?? []).find((r) => r.effective_month === to);
+  if (inTheWay?.status === "confirmed") back(accountId, "error", `There is already an increase starting ${monthName(to)}. Take that one away first, or pick another month.`);
+  // A skipped yearly increase in the target month gives way to this one.
+  if (inTheWay) {
+    const cleared = await supabase.from("rate_increases").delete().eq("id", inTheWay.id);
+    if (cleared.error) back(accountId, "error", cleared.error.message);
+  }
+  const moved = await supabase.from("rate_increases").update({ effective_month: to }).eq("id", moving!.id);
+  if (moved.error) back(accountId, "error", moved.error.message);
+  // Moving a yearly increase off its anniversary leaves that year decided, so it is not planned a second time.
+  if (isAnniversary(start, from)) {
+    const held = await supabase.from("rate_increases").insert({ contract_id: contractId, effective_month: from, percent_bps: 0, status: "skipped", notice_note: `Moved to ${monthName(to)}` });
+    if (held.error) back(accountId, "error", `The increase now starts ${monthName(to)}, but the original month could not be marked as handled: ${held.error.message}`);
+  }
+  revalidatePath("/increases");
+  back(accountId, "saved", `The increase now starts ${monthName(to)} instead of ${monthName(from)}. Its percent and notice date are unchanged. Invoices already made are unchanged.`);
+}

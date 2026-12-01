@@ -116,7 +116,7 @@ export function plannedPhases(
 }
 
 export type IncreaseEffect = {
-  number: number; effective: ISODate; bps: number; anniversary: boolean;
+  number: number; effective: ISODate; bps: number; anniversary: boolean; noticeSentAt: string | null;
   units: number | null; rateBeforeCents: number | null; rateAfterCents: number | null;
   monthlyBeforeCents: number; monthlyAfterCents: number;
 };
@@ -135,7 +135,7 @@ export function increaseHistory(contract: { start_date: ISODate | null; phases: 
     if (!before || !after) return;
     const monthly = (p: Phase) => (p.flat_amount_cents !== null ? p.flat_amount_cents : (p.billable_units ?? 0) * (p.rate_per_unit_cents ?? 0));
     out.push({
-      number: out.length + 1, effective: inc.effective, bps: inc.bps, anniversary: isAnniversary(contract.start_date, inc.effective),
+      number: out.length + 1, effective: inc.effective, bps: inc.bps, anniversary: isAnniversary(contract.start_date, inc.effective), noticeSentAt: inc.noticeSentAt,
       units: before.flat_amount_cents === null ? before.billable_units : null,
       rateBeforeCents: before.flat_amount_cents === null ? before.rate_per_unit_cents : null,
       rateAfterCents: after.flat_amount_cents === null ? after.rate_per_unit_cents : null,

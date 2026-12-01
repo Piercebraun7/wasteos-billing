@@ -11,7 +11,7 @@ import type { ScrapedTerms } from "@/lib/contracts/parse";
 import { flatPhase, rampPhases, termEnd, type Alignment, type NewPhase } from "@/lib/contracts/ramp";
 import { BILLING_MODELS, formatDate, usesPhases } from "@/lib/format";
 import { bpsToInput, centsToInput, formatCents, parseDollarsToCents } from "@/lib/money";
-import { applySchedule, changeBilling, enactIncrease, removeIncrease, undoBillingChange, uploadContract } from "../actions";
+import { applySchedule, changeBilling, enactIncrease, moveIncrease, removeIncrease, undoBillingChange, uploadContract } from "../actions";
 
 type Contract = {
   id: string;
@@ -242,6 +242,14 @@ export default async function LaunchPage({
                       <input type="hidden" name="contract_id" value={contract.id} />
                       <input type="hidden" name="effective_month" value={h.effective} />
                       <button className="rounded-full px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50">Take away</button>
+                    </form>
+                    <form action={moveIncrease} className="flex flex-wrap items-center gap-2 text-sm text-slate-600 md:col-span-6">
+                      <input type="hidden" name="account_id" value={account.id} />
+                      <input type="hidden" name="contract_id" value={contract.id} />
+                      <input type="hidden" name="effective_month" value={h.effective} />
+                      <span>{h.noticeSentAt ? `Notice sent ${formatDate(h.noticeSentAt.slice(0, 10))}.` : "No notice date recorded."} Starts</span>
+                      <input type="month" name="month" required defaultValue={monthInput(h.effective)} aria-label={`Month increase ${h.number} starts`} className="h-9 rounded-xl border border-line bg-white px-2 text-sm text-ink" />
+                      <button className="rounded-full border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-50">Change start month</button>
                     </form>
                   </div>
                 ))}

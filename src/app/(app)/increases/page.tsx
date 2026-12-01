@@ -160,6 +160,7 @@ export default async function IncreasesPage({ searchParams }: { searchParams: Pr
                   <span className={`rounded-full px-3 py-1 text-xs font-medium ring-1 ${r.status === "skipped" ? "bg-slate-50 text-slate-600 ring-slate-200" : "bg-emerald-50 text-emerald-700 ring-emerald-200"}`}>
                     {r.status === "skipped" ? "Skipped" : "Confirmed"}
                   </span>
+{r.status === "confirmed" && <Link href={`/schedule/${r.accountId}`} className="text-sm font-medium text-ink underline-offset-4 hover:underline">Change start month</Link>}
                   <SubmitButton className="text-sm font-medium text-ink underline-offset-4 hover:underline">Undo</SubmitButton>
                 </form>
               </li>
