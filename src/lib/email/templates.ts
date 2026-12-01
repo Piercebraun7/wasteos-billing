@@ -14,7 +14,8 @@ export const FIELDS = {
   amount_due: "What is still owed on the invoice (one invoice)",
   due_date: "The invoice due date (one invoice)",
   invoice_list: "One line per invoice: number, amount and due date",
-  account_balance: "Everything the property still owes",
+  past_due_total: "The total of the invoices this reminder names",
+  account_balance: "Everything the property still owes, including invoices not yet due",
   attachments: "The sentence saying what is attached",
   questions: "The Questions line, with the invoices email and phone number",
   signoff: "Who the email is signed by",
@@ -42,20 +43,20 @@ export const TEMPLATES: Record<TemplateKey, { label: string; when: string } & Wo
   reminder_due: {
     label: "Reminder, one invoice past due",
     when: "The reminder for a single invoice that is past its due date.",
-    subject: "Reminder: Kaizen Waste invoice {invoice_number} for {property} was due {due_date}",
+    subject: "Reminder: {property}, Invoice {invoice_number} Past Due",
     body: ["Hello,", "", "This is a friendly reminder that invoice {invoice_number} for {property} was due on {due_date}, and we have not yet recorded payment in full for it.", "", "Amount due on invoice {invoice_number}: {amount_due}", "Total account balance: {account_balance}", "", `{attachments} ${CHECKS}`, "", "If payment is already on its way, thank you, and please disregard this note.", "{questions}", "", "Thank you,", "{signoff}"].join("\n"),
   },
   reminder_upcoming: {
     label: "Reminder, one invoice not yet due",
     when: "A courtesy reminder sent from an invoice's own page before its due date.",
-    subject: "Reminder: Kaizen Waste invoice {invoice_number} for {property} is due {due_date}",
+    subject: "Reminder: {property}, Invoice {invoice_number} Due {due_date}",
     body: ["Hello,", "", "This is a friendly reminder that invoice {invoice_number} for {property} is due on {due_date}.", "", "Amount due on invoice {invoice_number}: {amount_due}", "Total account balance: {account_balance}", "", `{attachments} ${CHECKS}`, "", "If payment is already on its way, thank you, and please disregard this note.", "{questions}", "", "Thank you,", "{signoff}"].join("\n"),
   },
   reminder_many: {
     label: "Reminder, several invoices past due",
     when: "One reminder covering every overdue invoice on a property.",
-    subject: "Reminder: {invoice_count} Kaizen Waste invoices for {property} are past due",
-    body: ["Hello,", "", "This is a friendly reminder that the following invoices for {property} are past their due dates, and we have not yet recorded payment in full for them:", "", "{invoice_list}", "Total account balance: {account_balance}", "", `{attachments} ${CHECKS}`, "", "If payment is already on its way, thank you, and please disregard this note.", "{questions}", "", "Thank you,", "{signoff}"].join("\n"),
+    subject: "Reminder: {property}, Invoices {invoice_numbers} Past Due",
+    body: ["Hello,", "", "This is a friendly reminder that the following invoices for {property} are past their due dates, and we have not yet recorded payment in full for them:", "", "{invoice_list}", "Total past due: {past_due_total}", "Total account balance, including invoices not yet due: {account_balance}", "", `{attachments} ${CHECKS}`, "", "If payment is already on its way, thank you, and please disregard this note.", "{questions}", "", "Thank you,", "{signoff}"].join("\n"),
   },
 };
 export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as TemplateKey[];

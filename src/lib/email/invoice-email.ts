@@ -18,6 +18,7 @@ export function invoiceEmail(input: { propertyName: string; invoices: EmailInvoi
     amount_due: formatCents(sorted[0].totalCents),
     due_date: formatDate(sorted[0].dueDate),
     invoice_list: sorted.map((i) => `Invoice ${i.number}: ${formatCents(i.totalCents)}, due ${formatDate(i.dueDate)}`).join("\n"),
+    past_due_total: formatCents(sorted.reduce((sum, i) => sum + i.totalCents, 0)),
     account_balance: formatCents(input.balanceCents),
     attachments: one ? "The invoice is attached." : "The invoices are attached.",
     questions: questionsLine(input.settings?.company_email, input.settings?.company_phone),

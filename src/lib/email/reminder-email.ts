@@ -36,6 +36,7 @@ export function reminderEmail(input: {
     amount_due: formatCents(first.openCents),
     due_date: formatDate(first.dueDate),
     invoice_list: input.invoices.map((i) => `Amount due on invoice ${i.number}: ${formatCents(i.openCents)}, due ${formatDate(i.dueDate)}`).join("\n"),
+    past_due_total: formatCents(input.invoices.reduce((sum, i) => sum + i.openCents, 0)),
     account_balance: formatCents(input.balanceCents),
     attachments: `${one ? "A copy of the invoice is attached." : "A copy of each invoice is attached."}${input.hasStatement ? " A statement listing every open invoice on the account is attached as well." : ""}`,
     questions: questionsLine(input.settings?.company_email, input.settings?.company_phone),

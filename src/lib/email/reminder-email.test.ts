@@ -7,7 +7,7 @@ const base = { propertyName: "Village at Camelback Park", settings: { company_em
 describe("reminder email", () => {
   it("reads exactly as agreed for one past due invoice", () => {
     const e = reminderEmail({ ...base, invoices: [{ number: 1199, dueDate: "2026-11-11", openCents: 35000 }], balanceCents: 70000, hasStatement: true });
-    expect(e.subject).toBe("Reminder: Kaizen Waste invoice 1199 for Village at Camelback Park was due Nov 11, 2026");
+    expect(e.subject).toBe("Reminder: Village at Camelback Park, Invoice 1199 Past Due");
     expect(e.text).toBe([
       "Hello,",
       "",
@@ -32,15 +32,15 @@ describe("reminder email", () => {
   });
   it("reads as a courtesy note before the due date", () => {
     const e = reminderEmail({ ...base, invoices: [{ number: 1224, dueDate: "2026-12-10", openCents: 35000 }], balanceCents: 35000, hasStatement: false });
-    expect(e.subject).toContain("is due Dec 10, 2026");
+    expect(e.subject).toBe("Reminder: Village at Camelback Park, Invoice 1224 Due Dec 10, 2026");
     expect(e.text).toContain("is due on Dec 10, 2026.");
     expect(e.text).not.toContain("not yet recorded");
   });
   it("covers several invoices in one email", () => {
     const e = reminderEmail({ ...base, invoices: [{ number: 1195, dueDate: "2026-11-11", openCents: 30000 }, { number: 1202, dueDate: "2026-11-18", openCents: 30000 }], balanceCents: 276250, hasStatement: true });
-    expect(e.subject).toBe("Reminder: 2 Kaizen Waste invoices for Village at Camelback Park are past due");
+    expect(e.subject).toBe("Reminder: Village at Camelback Park, Invoices 1195, 1202 Past Due");
     expect(e.text).toContain("Amount due on invoice 1202: $300.00, due Nov 18, 2026");
-    expect(e.text).toContain("Total account balance: $2,762.50");
+    expect(e.text).toContain("Total past due: $600.00\nTotal account balance, including invoices not yet due: $2,762.50");
     expect(e.text).toContain("A copy of each invoice is attached.");
   });
   it("never mentions a late fee and uses no em dashes", () => {
