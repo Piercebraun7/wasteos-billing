@@ -75,6 +75,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/invoices/new?account=${account.id}`} className={primaryButton}>Create invoice</Link>
+          <Link href={`/schedule/${account.id}`} className={secondaryButton}>Change billing or rate</Link>
           <Link href={`/accounts/${account.id}`} className={secondaryButton}>Rates and contacts</Link>
           <Link href={`/accounts/${account.id}/preview`} className={secondaryButton}>What the customer sees</Link>
         </div>

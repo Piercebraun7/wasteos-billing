@@ -5,7 +5,7 @@ import { Empty, Notice, PageHeader, secondaryButton } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { todayInPhoenix } from "@/lib/billing/dates";
 import { divideRoundHalfUp, rateFor, type BillingModel, type EventRate, type Phase } from "@/lib/billing/invoice-math";
-import { plannedPhases, type Decision } from "@/lib/billing/escalation";
+import { increaseHistory, plannedPhases, type Decision } from "@/lib/billing/escalation";
 import { monthsOfYear, scheduleCell } from "@/lib/billing/schedule";
 import { formatCents, lineAmountCents } from "@/lib/money";
 import { categoryOfModel, isServiceCategory, SERVICE_ORDER, SERVICES, type ServiceCategory } from "@/lib/services";
@@ -193,6 +193,7 @@ export default async function SchedulePage({
               const newClient = index === 0 || shown[index - 1].account.customer.id !== account.customer.id;
               const service = SERVICES[category];
               const showSwitch = first || view !== "all";
+              const raised = account.contracts.filter((c) => (c.service_category ?? "") === category || account.contracts.length === 1).reduce((n, c) => n + increaseHistory({ ...c, phases: c.phases ?? [] }).length, 0);
               return (
                 <div key={key}>
                   {newClient && (
@@ -209,6 +210,7 @@ export default async function SchedulePage({
                           <span className="block truncate text-xs" style={{ color: service.hex }}>
                             <span className="font-semibold">{service.label}</span>
                             {note ? <span className="text-mute"> · {note}</span> : null}
+                            {raised > 0 ? <span className="text-mute"> · {raised} rate increase{raised === 1 ? "" : "s"}</span> : null}
                           </span>
                         </span>
                       </Link>

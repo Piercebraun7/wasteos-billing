@@ -13,6 +13,8 @@ export type Phase = {
   rate_per_unit_cents: number | null;
   flat_amount_cents: number | null;
   superseded_at?: string | null;
+  /** True for a billing change entered by hand: its amounts already include every increase in effect when it starts. */
+  includes_increases?: boolean | null;
 };
 
 export type DraftLine = {
