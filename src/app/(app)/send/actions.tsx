@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { invoiceEmail } from "@/lib/email/invoice-email";
+import { copiesFor } from "@/lib/email/copies";
 import { sendEmail, type Attachment } from "@/lib/email/resend";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
 import { isServiceCategory } from "@/lib/services";
@@ -48,7 +49,7 @@ async function sendForAccount(
   const [account, invoicesRes, settings, defaults, overview] = await Promise.all([
     supabase.from("billing_accounts").select("id, property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
     invoiceQuery,
-    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, always_cc, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("account_send_defaults").select("*").eq("account_id", accountId).maybeSingle(),
     supabase.from("account_overview").select("balance_cents").eq("account_id", accountId).maybeSingle(),
   ]);
@@ -75,13 +76,7 @@ async function sendForAccount(
   const chosen = [...new Set(picked.to.map((e) => e.trim().toLowerCase()).filter((e) => EMAIL.test(e)))];
   const to = chosen.filter((e) => !ccContacts.has(e));
   if (to.length === 0) return `${propertyName}: there is no one in the To line. Add a contact on the Contacts page.`;
-  const cc = [
-    ...new Set(
-      [...chosen.filter((e) => ccContacts.has(e)), ...((settings.data?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase()), picked.copySelf ? userEmail.toLowerCase() : "", picked.copyJr ? (settings.data?.copy_address ?? "").toLowerCase() : ""].filter(
-        (e) => EMAIL.test(e) && !to.includes(e),
-      ),
-    ),
-  ];
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, "invoice", to, chosen.filter((e) => ccContacts.has(e)), [picked.copySelf ? userEmail : "", picked.copyJr ? (settings.data?.copy_address ?? "") : ""]);
 
   const attachments: Attachment[] = [];
   for (const inv of invoices) {
@@ -106,7 +101,7 @@ async function sendForAccount(
   // Wording edited on the Send page replaces the standard wording for this email only.
   const subject = custom?.subject.trim() || standard.subject;
   const text = custom?.text.trim() || standard.text;
-  const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, replyTo, subject, text, attachments });
+  const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, bcc, replyTo, subject, text, attachments });
   if ("error" in sent) return `${propertyName}: ${sent.error}`;
 
   const now = new Date().toISOString();
@@ -187,8 +182,8 @@ export async function sendReminder(fd: FormData) {
   const account = invoice!.account as unknown as { property: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
   const contacts = account.contacts.filter((c) => c.is_active);
   const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
-  const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, always_cc").maybeSingle();
-  const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
+  const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle();
+  const { cc, bcc } = copiesFor(settings?.email_rules, "reminder", to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
   if (to.length === 0) done("error", `${account.property.name} has no one in the To line. Add a contact first.`);
 
   const prepared = await reminderAttachments(supabase, invoice!.account_id, [invoiceId], fd.get("balance_checked") === "yes");
@@ -198,6 +193,7 @@ export async function sendReminder(fd: FormData) {
     from: settings?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>",
     to,
     cc,
+    bcc,
     replyTo: settings?.email_reply_to ?? user.email,
     subject,
     text,
@@ -304,16 +300,16 @@ export async function sendOverdueNotice(fd: FormData) {
 
   const [account, settings] = await Promise.all([
     supabase.from("billing_accounts").select("property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
-    supabase.from("app_settings").select("email_sender, email_reply_to, always_cc").maybeSingle(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle(),
   ]);
   if (account.error) done("error", account.error.message);
   const acct = account.data as unknown as { property: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
   const contacts = acct.contacts.filter((c) => c.is_active);
   const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
   if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
-  const cc = [...new Set([...contacts.filter((c) => c.delivery === "cc").map((c) => c.email.toLowerCase()), ...((settings.data?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, "reminder", to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
 
-  const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
+  const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, bcc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
   if ("error" in sent) done("error", `${acct.property.name}: ${sent.error}`);
   const now = new Date().toISOString();
   const log = await supabase.from("email_sends").insert(invoices.map((inv) => ({ account_id: accountId, invoice_id: inv.id, kind: "reminder", recipients: to, cc, subject, sent_at: now, provider_message_id: (sent as { id: string }).id })));

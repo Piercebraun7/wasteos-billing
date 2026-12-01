@@ -11,6 +11,8 @@ export async function sendEmail(message: {
   from: string;
   to: string[];
   cc: string[];
+  /** Blind copies: the customer does not see these addresses. */
+  bcc?: string[];
   replyTo: string | null;
   subject: string;
   text: string;
@@ -26,6 +28,7 @@ export async function sendEmail(message: {
         from: message.from,
         to: message.to,
         ...(message.cc.length ? { cc: message.cc } : {}),
+        ...(message.bcc?.length ? { bcc: message.bcc } : {}),
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
         subject: message.subject,
         text: message.text,

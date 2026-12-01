@@ -8,7 +8,8 @@ import { emailIsConnected } from "@/lib/email/resend";
 import { connect } from "@/lib/quickbooks/client";
 import { quickBooksHighest } from "@/lib/quickbooks/numbers";
 import { setNextInvoiceNumber } from "../review/actions";
-import { sendTestEmail } from "./actions";
+import { readRules, RULES, type RuleKey } from "@/lib/email/copies";
+import { saveEmailRules, sendTestEmail } from "./actions";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { supabase } = await requireAdmin();
@@ -24,6 +25,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     const highest = "error" in qbo ? qbo : await quickBooksHighest(qbo);
     if (typeof highest === "number") qbHighest = highest;
   }
+  const rules = readRules(data?.email_rules);
   const automated = Boolean(process.env.CRON_SECRET && process.env.SUPABASE_SECRET_KEY);
   const row = (label: string, value: string, good?: boolean) => (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
@@ -60,9 +62,24 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card title="Email">
           {row("Sending", connected ? "Connected" : "Not connected yet", connected)}
           {row("Invoices are sent from", data?.email_sender ?? "Not set")}
-          {row("Replies go to", data?.email_reply_to ?? "Not set")}
-          {row("Always copied on customer emails", ((data?.always_cc as string[] | null) ?? []).join(", ") || "No one")}
-          {row("Send to JR copies", data?.copy_address ?? "Not set")}
+          <form action={saveEmailRules} className="mt-1 border-t border-line pt-4">
+            <p className="text-sm font-semibold text-ink">Who is copied</p>
+            <p className="text-sm text-mute">Separate addresses with commas. CC is visible to the customer. BCC is a blind copy the customer does not see. Each property&apos;s own contacts are set on the Contacts page and are added to these.</p>
+            <div className="mt-3 space-y-3">
+              {(Object.keys(RULES) as RuleKey[]).map((key) => (
+                <div key={key} className="grid gap-2 sm:grid-cols-[11rem_1fr_1fr] sm:items-center">
+                  <span className="text-sm text-slate-700" title={RULES[key].help}>{RULES[key].label}</span>
+                  <input name={`${key}_cc`} defaultValue={rules[key].cc.join(", ")} placeholder="CC: no one" aria-label={`${RULES[key].label}, CC`} className={inputClass} />
+                  <input name={`${key}_bcc`} defaultValue={rules[key].bcc.join(", ")} placeholder="BCC: no one" aria-label={`${RULES[key].label}, BCC`} className={inputClass} />
+                </div>
+              ))}
+              <div className="grid gap-2 sm:grid-cols-[11rem_1fr] sm:items-center">
+                <span className="text-sm text-slate-700">Replies go to</span>
+                <input name="reply_to" defaultValue={data?.email_reply_to ?? ""} placeholder="invoices@kaizen-waste.com" aria-label="Replies go to" className={inputClass} />
+              </div>
+            </div>
+            <div className="mt-3"><SubmitButton className={secondaryButton}>Save email rules</SubmitButton></div>
+          </form>
           <p className="mt-3 border-t border-line pt-4 text-sm">
             <Link href="/settings/emails" className="font-medium text-ink underline">Change the wording of customer emails</Link>
             <span className="text-mute"> · invoices and reminders</span>

@@ -1,3 +1,4 @@
+import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Eyebrow, inputClass, Notice, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
@@ -23,7 +24,7 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
     supabase.from("billing_accounts").select("id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, email, is_active, delivery)"),
     supabase.from("account_send_defaults").select("*"),
     supabase.from("email_sends").select("*").order("sent_at", { ascending: false }).limit(60),
-    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, always_cc, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("account_overview").select("account_id, balance_cents"),
     supabase.from("send_holds").select("invoice_id"),
   ]);
@@ -181,9 +182,14 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
               </details>
               <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-center">
                 <input name="extra" placeholder="Add another email address (optional)" aria-label="Another email address" className={inputClass} />
-                {((settings.data?.always_cc as string[] | null) ?? []).length > 0 && (
-                  <span className="text-sm text-mute">Always copied: {((settings.data?.always_cc as string[] | null) ?? []).join(", ")}</span>
-                )}
+                {(() => {
+                  const r = readRules(settings.data?.email_rules);
+                  const cc = [...new Set([...r.all.cc, ...r.invoice.cc])];
+                  const bcc = [...new Set([...r.all.bcc, ...r.invoice.bcc])];
+                  return cc.length + bcc.length > 0 ? (
+                    <span className="text-sm text-mute">{cc.length ? `Always CC: ${cc.join(", ")}. ` : ""}{bcc.length ? `Always BCC: ${bcc.join(", ")}.` : ""}</span>
+                  ) : null;
+                })()}
                 <label className="flex items-center gap-2 text-sm text-slate-600">
                   <input type="checkbox" name="copy_self" defaultChecked={last?.send_copy_to_self ?? false} className="size-4" /> Send copy to myself
                 </label>

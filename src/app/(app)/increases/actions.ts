@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { todayInPhoenix } from "@/lib/billing/dates";
 import { raise } from "@/lib/billing/escalation";
 import { listIncreases, noticeEmail } from "@/lib/billing/increases";
+import { copiesFor } from "@/lib/email/copies";
 import { sendEmail } from "@/lib/email/resend";
 import { formatDate } from "@/lib/format";
 import { parsePercentToBps } from "@/lib/money";
@@ -57,8 +58,8 @@ export async function decideIncrease(fd: FormData) {
   if (intent === "send") {
     const to = base!.contacts.filter((c) => !c.cc).map((c) => c.email);
     if (to.length === 0) back("error", `${base!.propertyName} has no one in the To line. Add a contact first.`);
-    const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, always_cc").maybeSingle();
-    const cc = [...new Set([...base!.contacts.filter((c) => c.cc).map((c) => c.email), ...((settings?.always_cc as string[] | null) ?? []).map((e) => e.toLowerCase())])].filter((e) => !to.includes(e));
+    const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle();
+    const { cc, bcc } = copiesFor(settings?.email_rules, "notice", to, base!.contacts.filter((c) => c.cc).map((c) => c.email));
     // The email states the rate at the percent chosen just now.
     const perUnit = base!.currentRateCents !== null;
     const newRate = perUnit ? raise(base!.currentRateCents!, bps!) : null;
@@ -83,7 +84,7 @@ export async function decideIncrease(fd: FormData) {
       subject: (percentChanged ? "" : field(fd, "subject")) || standard.subject,
       text: edited ? body : standard.text,
     };
-    const sent = await sendEmail({ from: settings?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, replyTo: settings?.email_reply_to ?? user.email, subject: email.subject, text: email.text, attachments: [] });
+    const sent = await sendEmail({ from: settings?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, bcc, replyTo: settings?.email_reply_to ?? user.email, subject: email.subject, text: email.text, attachments: [] });
     if ("error" in sent) back("error", `${base!.propertyName}: ${sent.error}`);
     const sentId = (sent as { id: string }).id;
     await supabase.from("email_sends").insert({ account_id: base!.accountId, kind: "notice", recipients: to, cc, subject: email.subject, sent_at: sentAt, provider_message_id: sentId });
