@@ -11,6 +11,7 @@ import { invoiceEmail } from "@/lib/email/invoice-email";
 import { copiesFor } from "@/lib/email/copies";
 import { sendEmail, type Attachment } from "@/lib/email/resend";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
+import { withOverrides } from "@/lib/pdf/template";
 import { isServiceCategory } from "@/lib/services";
 import { InvoicePdf } from "@/lib/pdf/invoice-pdf";
 import { loadOpenInvoices, type OpenInvoice } from "@/lib/billing/open-invoices";
@@ -43,12 +44,13 @@ async function sendForAccount(
   service: string,
   custom: { subject: string; text: string } | null = null,
   copyRule: string | null = null,
+  statement: boolean | null = null,
 ): Promise<string | null> {
-  let invoiceQuery = supabase.from("invoices").select("id, invoice_number, total_cents, due_date, service_month, kind").eq("account_id", accountId).eq("status", "approved").order("invoice_number");
+  let invoiceQuery = supabase.from("invoices").select("id, invoice_number, total_cents, due_date, service_month, kind, layout_options").eq("account_id", accountId).eq("status", "approved").order("invoice_number");
   // Sending from one service's queue only sends that service's invoices.
   if (isServiceCategory(service)) invoiceQuery = invoiceQuery.eq("service_category", service);
   const [account, invoicesRes, settings, defaults, overview] = await Promise.all([
-    supabase.from("billing_accounts").select("id, property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
+    supabase.from("billing_accounts").select("id, invoice_template_id, property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
     invoiceQuery,
     supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("account_send_defaults").select("*").eq("account_id", accountId).maybeSingle(),
@@ -92,6 +94,20 @@ async function sendForAccount(
     attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content });
   }
 
+  // The second PDF: every earlier invoice still open, when the template, the invoice, or the Send page asks for it.
+  if (statement ?? (await wantsStatement(supabase, account.data.invoice_template_id as string | null, invoices.map((i) => i.layout_options)))) {
+    const open = await loadOpenInvoices(supabase, accountId);
+    if ("error" in open) return `${propertyName}: ${open.error}`;
+    if (open.length > 0) {
+      // It tells the customer what they owe on other invoices, so it goes through the same QuickBooks check as a reminder.
+      const mismatch = await confirmWithQuickBooks(supabase, open, false);
+      if (mismatch) return `${propertyName}: ${mismatch} To send the invoice on its own, untick "Attach outstanding balance as a second PDF" on this property and send again.`;
+      const pdf = await statementCopy(supabase, accountId, open, todayInPhoenix());
+      if (!pdf) return `${propertyName}: the outstanding balance PDF could not be prepared, so nothing was sent.`;
+      attachments.push({ filename: "Kaizen Waste Statement of Open Invoices.pdf", content: pdf });
+    }
+  }
+
   const replyTo = settings.data?.email_reply_to ?? userEmail;
   const standard = invoiceEmail({
     propertyName,
@@ -117,6 +133,14 @@ async function sendForAccount(
   return problem ? `${propertyName}: the email was sent, but recording it failed: ${problem.message}` : null;
 }
 
+/** Whether any invoice in an email asks, through its template or its own choice, for the outstanding balance as a second PDF. */
+async function wantsStatement(supabase: SupabaseClient, templateId: string | null, layouts: unknown[]): Promise<boolean> {
+  const { data } = await supabase.from("invoice_templates").select("id, is_default, options");
+  const rows = (data ?? []) as { id: string; is_default: boolean; options: unknown }[];
+  const template = (rows.find((t) => t.id === templateId) ?? rows.find((t) => t.is_default))?.options;
+  return layouts.some((l) => withOverrides(template, l).statement);
+}
+
 export async function sendOne(fd: FormData) {
   const { supabase, user } = await requireAdmin();
   const accountId = String(fd.get("account_id") ?? "");
@@ -132,6 +156,7 @@ export async function sendOne(fd: FormData) {
     service,
     { subject: String(fd.get("subject") ?? ""), text: String(fd.get("body") ?? "") },
     String(fd.get("copy_rule") ?? "") || null,
+    fd.get("attach_statement") === "on",
   );
   if (problem) back("error", problem, service);
   back("saved", "Sent.", service);

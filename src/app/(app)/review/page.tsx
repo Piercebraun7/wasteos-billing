@@ -27,7 +27,7 @@ type Draft = {
   layout_options: Partial<Record<BlockKey, boolean>> | null;
   memo: string | null;
   lines: Line[];
-  account: { invoice_template_id: string | null; property: { id: string; name: string }; customer: { name: string }; contacts: { id: string }[] };
+  account: { id: string; invoice_template_id: string | null; property: { id: string; name: string }; customer: { name: string }; contacts: { id: string }[] };
 };
 type Posted = { id: string; account_id: string; late_fee_for: string | null; invoice_number: number | null; status: string; invoice_date: string; service_month: string; total_cents: number; origin: string; kind: string; service_category: string | null; lines: Line[] };
 
@@ -39,7 +39,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const [draftsRes, postedRes, settings, discrepancies, active, templatesRes] = await Promise.all([
     supabase
       .from("invoices")
-      .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(invoice_template_id, property:properties(id, name), customer:customers(name), contacts:billing_contacts(id))")
+      .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, invoice_template_id, property:properties(id, name), customer:customers(name), contacts:billing_contacts(id))")
       .eq("status", "draft")
       .order("created_at"),
     supabase.from("invoices").select("id, account_id, late_fee_for, invoice_number, status, invoice_date, service_month, total_cents, origin, kind, service_category, lines:invoice_lines!invoice_lines_invoice_id_fkey(*)").in("status", ["approved", "sent", "partially_paid", "paid"]),
@@ -265,7 +265,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               {d.memo && <p className="mt-2 text-sm text-mute">Message on the invoice: {d.memo}</p>}
             </div>
 
-            <DraftPreview key={`${d.id}-${JSON.stringify(d.layout_options ?? {})}`} invoiceId={d.id} template={templateFor(d.account.invoice_template_id)} saved={d.layout_options ?? {}} scheduled={!oneOff} />
+            <DraftPreview key={`${d.id}-${JSON.stringify(d.layout_options ?? {})}`} invoiceId={d.id} accountId={d.account.id} template={templateFor(d.account.invoice_template_id)} saved={d.layout_options ?? {}} scheduled={!oneOff} />
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4 sm:px-7">
               <div className="flex flex-wrap gap-2">

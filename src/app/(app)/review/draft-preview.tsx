@@ -9,7 +9,7 @@ import { saveDraftLayout } from "./actions";
  * blocks that can be switched on or off for this invoice only. The PDF is
  * not drawn until the panel is opened.
  */
-export function DraftPreview({ invoiceId, template, saved, scheduled }: { invoiceId: string; template: TemplateOptions; saved: Partial<Record<BlockKey, boolean>>; scheduled: boolean }) {
+export function DraftPreview({ invoiceId, accountId, template, saved, scheduled }: { invoiceId: string; accountId: string; template: TemplateOptions; saved: Partial<Record<BlockKey, boolean>>; scheduled: boolean }) {
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<Partial<Record<BlockKey, boolean>>>(saved);
   const [shown, setShown] = useState(choices);
@@ -51,7 +51,10 @@ export function DraftPreview({ invoiceId, template, saved, scheduled }: { invoic
                   />
                   <span className="text-sm">
                     <span className="block font-medium text-ink">{b.label}</span>
-                    {b.key in choices && <span className="text-xs font-medium text-amber-700">Changed for this invoice</span>}
+                    {b.key in choices && <span className="block text-xs font-medium text-amber-700">Changed for this invoice</span>}
+                    {b.key === "statement" && now.statement && (
+                      <a href={`/invoices/statement?account=${accountId}`} target="_blank" className="block text-xs text-slate-600 underline">Preview the second PDF</a>
+                    )}
                   </span>
                 </label>
               ))}

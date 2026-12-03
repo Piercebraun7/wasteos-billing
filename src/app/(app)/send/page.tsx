@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Eyebrow, inputClass, Notice, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { invoiceEmail } from "@/lib/email/invoice-email";
+import { withOverrides } from "@/lib/pdf/template";
 import { emailIsConnected } from "@/lib/email/resend";
 import { formatDate } from "@/lib/format";
 import { formatCents } from "@/lib/money";
@@ -12,23 +13,28 @@ import { isServiceCategory, SERVICE_ORDER, SERVICES, type ServiceCategory } from
 import { InvoiceTabs } from "@/components/section-tabs";
 import { backToReview, holdFromSend, sendAll, sendOne, voidFromSend } from "./actions";
 
-type Invoice = { id: string; account_id: string; invoice_number: number; total_cents: number; due_date: string; service_month: string; kind: string; service_category: string | null };
-type Account = { id: string; property: { name: string }; customer: { name: string }; contacts: { name: string; email: string; is_active: boolean; delivery: string }[] };
+type Invoice = { id: string; account_id: string; invoice_number: number; total_cents: number; due_date: string; service_month: string; kind: string; service_category: string | null; layout_options: unknown };
+type Account = { id: string; invoice_template_id: string | null; property: { name: string }; customer: { name: string }; contacts: { name: string; email: string; is_active: boolean; delivery: string }[] };
 type Log = { id: string; subject: string | null; recipients: string[]; sent_at: string; delivered_at: string | null; bounced_at: string | null; opened_at: string | null; provider_message_id: string | null };
 
 export default async function SendPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string; service?: string }> }) {
   const { supabase, name } = await requireAdmin();
   const { saved, error, service } = await searchParams;
   const view: ServiceCategory | "all" = isServiceCategory(service) ? service : "all";
-  const [invoicesRes, accountsRes, defaultsRes, logRes, settings, overviewRes, holdsRes] = await Promise.all([
-    supabase.from("invoices").select("id, account_id, invoice_number, total_cents, due_date, service_month, kind, service_category").eq("status", "approved").order("invoice_number"),
-    supabase.from("billing_accounts").select("id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, email, is_active, delivery)"),
+  const [invoicesRes, accountsRes, defaultsRes, logRes, settings, overviewRes, holdsRes, templatesRes, openRes] = await Promise.all([
+    supabase.from("invoices").select("id, account_id, invoice_number, total_cents, due_date, service_month, kind, service_category, layout_options").eq("status", "approved").order("invoice_number"),
+    supabase.from("billing_accounts").select("id, invoice_template_id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, email, is_active, delivery)"),
     supabase.from("account_send_defaults").select("*"),
     supabase.from("email_sends").select("*").order("sent_at", { ascending: false }).limit(60),
     supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
     supabase.from("account_overview").select("account_id, balance_cents"),
     supabase.from("send_holds").select("invoice_id"),
+    supabase.from("invoice_templates").select("id, is_default, options"),
+    supabase.from("invoices").select("account_id").in("status", ["sent", "partially_paid"]),
   ]);
+  const templateRows = (templatesRes.data ?? []) as { id: string; is_default: boolean; options: unknown }[];
+  const templateOf = (id: string | null) => (templateRows.find((t) => t.id === id) ?? templateRows.find((t) => t.is_default))?.options;
+  const hasOpen = new Set((openRes.data ?? []).map((o) => o.account_id as string));
   const heldIds = new Set((holdsRes.data ?? []).map((h) => h.invoice_id as string));
   const balances = new Map((overviewRes.data ?? []).map((o) => [o.account_id as string, Number(o.balance_cents)]));
   const approvedAll = (invoicesRes.data ?? []) as Invoice[];
@@ -183,6 +189,21 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
                   <p className="text-xs text-mute">Changes apply to this email only. The invoice PDFs are attached automatically. Send all uses the standard wording.</p>
                 </div>
               </details>
+              <div className="mt-4 rounded-2xl border border-line px-4 py-3">
+                <label className="flex items-start gap-2.5 text-[15px] text-slate-700">
+                  <input type="checkbox" name="attach_statement" defaultChecked={list.some((i) => withOverrides(templateOf(account.invoice_template_id), i.layout_options).statement)} className="mt-1 size-4" />
+                  <span>
+                    <span className="block font-medium text-ink">Attach outstanding balance as a second PDF</span>
+                    <span className="block text-sm text-mute">
+                      {hasOpen.has(account.id) ? (
+                        <>Earlier invoices still open go in their own PDF on this email. <a href={`/invoices/statement?account=${account.id}`} target="_blank" className="underline">Preview it</a>. It is checked against QuickBooks when you click Send.</>
+                      ) : (
+                        "This property has no earlier invoices open right now, so nothing extra would be attached."
+                      )}
+                    </span>
+                  </span>
+                </label>
+              </div>
               <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_auto_auto_auto_auto] lg:items-center">
                 <input name="extra" placeholder="Add another email address (optional)" aria-label="Another email address" className={inputClass} />
                 <CopyRuleSelect rules={copyRules} />
