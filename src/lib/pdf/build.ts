@@ -97,7 +97,8 @@ export async function buildInvoiceDocument(supabase: SupabaseClient, invoiceId: 
   return {
     company: {
       name: company?.company_name ?? "Kaizen Waste, LLC",
-      remittanceAddress: company?.remittance_address ?? "3459 E Pasadena Ave, Phoenix, AZ 85018",
+      remittanceAddress: company?.remittance_address ?? "441 S 48th St, Tempe, AZ 85281",
+      notice: company?.remittance_notice?.trim() || null,
       achInstructions: company?.ach_instructions ?? null,
       contactLine: layout.contact && contact ? `Questions: ${contact}.` : company?.email_reply_to ? `Questions: ${company.email_reply_to}.` : "Questions: invoices@kaizen-waste.com or (602) 341-5575.",
       phone: company?.company_phone ?? null,

@@ -215,6 +215,7 @@ export function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
 
         {/* 6. Footer */}
         <View style={s.footer} fixed>
+          {company.notice ? <Text style={{ fontFamily: "Rethink", fontWeight: 800, fontSize: 8.2, color: MIDNIGHT }}>{company.notice}</Text> : null}
           <Text>
             Payment terms: net {doc.terms.netDays} days. {layout.lateFeeTerms ? doc.terms.lateFeeSentence : ""} {company.contactLine}
           </Text>

@@ -43,7 +43,7 @@ const sections: Section[] = [
   ] },
   { heading: "Changes to this agreement and contact", body: [
     "We may update this agreement. The effective date at the top shows the current version, and continuing to use the App after a change means you accept it.",
-    "Questions: Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018, (602) 341-5575, invoices@kaizen-waste.com.",
+    "Questions: Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281, (602) 341-5575, invoices@kaizen-waste.com.",
   ] },
 ];
 

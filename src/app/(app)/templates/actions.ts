@@ -74,9 +74,12 @@ export async function saveCompanyDetails(fd: FormData) {
   const address = text(fd, "remittance_address");
   if (email && !EMAIL.test(email)) done("error", "The email does not look right.");
   if (!address) done("error", "Enter the address checks are mailed to.");
+  const { data: before } = await supabase.from("app_settings").select("remittance_address").maybeSingle();
   const { error } = await supabase
     .from("app_settings")
-    .update({ company_phone: text(fd, "company_phone") || null, company_email: email || null, remittance_address: address, ach_instructions: text(fd, "ach_instructions") || null })
+    .update({ company_phone: text(fd, "company_phone") || null, company_email: email || null, remittance_address: address, remittance_notice: text(fd, "remittance_notice") || null,
+      // An invoice approved before a change of address is redrawn with the new one when it is sent.
+      ...(before?.remittance_address !== address ? { remittance_changed_at: new Date().toISOString() } : {}), ach_instructions: text(fd, "ach_instructions") || null })
     .eq("singleton", true);
   if (error) done("error", error.message);
   done("saved", "Payment and contact details saved.");

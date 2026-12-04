@@ -28,7 +28,7 @@ export function LegalPage({ title, effective, intro, sections, other }: { title:
           </section>
         ))}
         <footer className="mt-12 border-t border-line pt-6 text-sm text-mute">
-          <p>Kaizen Waste, LLC · 3459 E Pasadena Ave, Phoenix, AZ 85018 · (602) 341-5575 · invoices@kaizen-waste.com</p>
+          <p>Kaizen Waste, LLC · 441 S 48th St, Tempe, AZ 85281 · (602) 341-5575 · invoices@kaizen-waste.com</p>
           <p className="mt-2"><Link href={other.href} className="font-medium text-ink underline">{other.label}</Link></p>
         </footer>
       </article>

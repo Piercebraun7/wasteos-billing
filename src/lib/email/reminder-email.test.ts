@@ -16,7 +16,7 @@ describe("reminder email", () => {
       "Amount due on invoice 1199: $350.00",
       "Total account balance: $700.00",
       "",
-      "A copy of the invoice is attached. A statement listing every open invoice on the account is attached as well. Checks can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018.",
+      "A copy of the invoice is attached. A statement listing every open invoice on the account is attached as well. Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281.",
       "",
       "If payment is already on its way, thank you, and please disregard this note.",
       "Questions: invoices@kaizen-waste.com or (602) 341-5575.",

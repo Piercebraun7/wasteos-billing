@@ -46,13 +46,13 @@ async function sendForAccount(
   copyRule: string | null = null,
   statement: boolean | null = null,
 ): Promise<string | null> {
-  let invoiceQuery = supabase.from("invoices").select("id, invoice_number, total_cents, due_date, service_month, kind, layout_options").eq("account_id", accountId).eq("status", "approved").order("invoice_number");
+  let invoiceQuery = supabase.from("invoices").select("id, invoice_number, total_cents, due_date, service_month, kind, layout_options, approved_at").eq("account_id", accountId).eq("status", "approved").order("invoice_number");
   // Sending from one service's queue only sends that service's invoices.
   if (isServiceCategory(service)) invoiceQuery = invoiceQuery.eq("service_category", service);
   const [account, invoicesRes, settings, defaults, overview] = await Promise.all([
     supabase.from("billing_accounts").select("id, invoice_template_id, property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
     invoiceQuery,
-    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, copy_address, email_rules, email_templates, company_email, company_phone, email_signoff, remittance_changed_at").maybeSingle(),
     supabase.from("account_send_defaults").select("*").eq("account_id", accountId).maybeSingle(),
     supabase.from("account_overview").select("balance_cents").eq("account_id", accountId).maybeSingle(),
   ]);
@@ -83,13 +83,20 @@ async function sendForAccount(
 
   const attachments: Attachment[] = [];
   for (const inv of invoices) {
-    const stored = await supabase.storage.from("invoices").download(pdfPath(accountId, inv.id));
+    // Approved before the mailing address changed: the stored copy has the old address, so it is redrawn and replaced.
+    const changedAt = settings.data?.remittance_changed_at as string | null | undefined;
+    const stale = Boolean(changedAt && inv.approved_at && new Date(inv.approved_at as string) < new Date(changedAt));
+    const stored = stale ? { data: null } : await supabase.storage.from("invoices").download(pdfPath(accountId, inv.id));
     let content: Buffer;
     if (stored.data) content = Buffer.from(await stored.data.arrayBuffer());
     else {
       const doc = await buildInvoiceDocument(supabase, inv.id);
       if (!doc) return `${propertyName}: invoice ${inv.invoice_number} could not be prepared.`;
       content = await renderToBuffer(<InvoicePdf doc={doc} />);
+      if (stale) {
+        const kept = await supabase.storage.from("invoices").upload(pdfPath(accountId, inv.id), content, { contentType: "application/pdf", upsert: true });
+        if (kept.error) return `${propertyName}: invoice ${inv.invoice_number} could not be redrawn with the new mailing address, so nothing was sent. ${kept.error.message}`;
+      }
     }
     attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content });
   }

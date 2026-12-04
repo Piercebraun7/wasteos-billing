@@ -95,7 +95,7 @@ export function CustomerAccount({
       )}
 
       <p className="text-sm text-mute">
-        Checks can be mailed to Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018. Questions about an invoice: invoices@kaizen-waste.com or (602) 341-5575.
+        Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281. Questions about an invoice: invoices@kaizen-waste.com or (602) 341-5575.
       </p>
     </div>
   );

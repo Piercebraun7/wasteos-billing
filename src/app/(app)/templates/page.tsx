@@ -16,7 +16,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
   const [templatesRes, accountsRes, settings] = await Promise.all([
     supabase.from("invoice_templates").select("id, name, is_default, options").order("is_default", { ascending: false }).order("name"),
     supabase.from("billing_accounts").select("id, invoice_template_id, customer_reference, status, property:properties(name), customer:customers(name)").eq("status", "active"),
-    supabase.from("app_settings").select("company_phone, company_email, remittance_address, ach_instructions").maybeSingle(),
+    supabase.from("app_settings").select("company_phone, company_email, remittance_address, remittance_notice, ach_instructions").maybeSingle(),
   ]);
   const templates = (templatesRes.data ?? []) as Template[];
   const accounts = ((accountsRes.data ?? []) as unknown as Account[]).sort((a, b) => a.property.name.localeCompare(b.property.name));
@@ -40,6 +40,9 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           </Field>
           <Field label="Checks are mailed to" className="sm:col-span-2">
             <input name="remittance_address" required defaultValue={settings.data?.remittance_address ?? ""} className={inputClass} />
+          </Field>
+          <Field label="Notice at the bottom of every invoice" hint="Prints in bold at the foot of every invoice and statement. Clear it and nothing prints." className="sm:col-span-2">
+            <textarea name="remittance_notice" rows={2} defaultValue={settings.data?.remittance_notice ?? ""} className={`${inputClass} h-auto py-2.5`} />
           </Field>
           <Field label="ACH details" hint="Bank name, account name, routing number and account number, one per line. Leave empty and the ACH block does not print." className="sm:col-span-2">
             <textarea name="ach_instructions" rows={4} defaultValue={settings.data?.ach_instructions ?? ""} autoComplete="off" className={`${inputClass} h-auto py-2.5`} />

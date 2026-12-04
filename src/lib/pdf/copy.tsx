@@ -31,7 +31,7 @@ export async function invoiceCopy(supabase: SupabaseClient, invoice: { id: strin
 export async function statementCopy(supabase: SupabaseClient, accountId: string, invoices: OpenInvoice[], today: string): Promise<Buffer | null> {
   const [account, settings] = await Promise.all([
     supabase.from("billing_accounts").select("property:properties(*), customer:customers(name)").eq("id", accountId).single(),
-    supabase.from("app_settings").select("company_name, remittance_address, company_phone, company_email").maybeSingle(),
+    supabase.from("app_settings").select("company_name, remittance_address, remittance_notice, company_phone, company_email").maybeSingle(),
   ]);
   if (account.error || invoices.length === 0) return null;
   const a = account.data as unknown as { property: { name: string; address_line1: string | null; address_line2: string | null; city: string | null; state: string | null; postal_code: string | null }; customer: { name: string } };
@@ -43,7 +43,8 @@ export async function statementCopy(supabase: SupabaseClient, accountId: string,
       date: today, invoices,
       company: {
         name: settings.data?.company_name ?? "Kaizen Waste, LLC",
-        remittanceAddress: settings.data?.remittance_address ?? "3459 E Pasadena Ave, Phoenix, AZ 85018",
+        remittanceAddress: settings.data?.remittance_address ?? "441 S 48th St, Tempe, AZ 85281",
+        notice: settings.data?.remittance_notice?.trim() || null,
         phone: settings.data?.company_phone ?? null, email: settings.data?.company_email ?? null,
       },
     }} />,

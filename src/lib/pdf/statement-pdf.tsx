@@ -3,12 +3,12 @@ import type { OpenInvoice } from "../billing/open-invoices";
 import { formatDate } from "../format";
 import { formatCents } from "../money";
 import { LOGO_ASPECT, LOGO_WHITE_PNG, STAR_TOMATO_PNG } from "./brand-assets";
-import { s } from "./invoice-pdf";
+import { MIDNIGHT, s } from "./invoice-pdf";
 
 export type StatementDocument = {
   propertyName: string; clientName: string; addressLines: string[];
   date: string; invoices: OpenInvoice[];
-  company: { name: string; remittanceAddress: string; phone: string | null; email: string | null };
+  company: { name: string; remittanceAddress: string; notice?: string | null; phone: string | null; email: string | null };
 };
 
 /** Everything a property still has open: each invoice with its number, dates, lines, what was received and what remains. */
@@ -98,6 +98,7 @@ export function StatementPdf({ doc }: { doc: StatementDocument }) {
             </View>
           </View>
           <Text style={[s.mute, { marginTop: 9 }]}>Checks can be mailed to {doc.company.name}, {doc.company.remittanceAddress}. Please write the invoice number on the check.</Text>
+          {doc.company.notice ? <Text style={{ marginTop: 6, fontFamily: "Rethink", fontWeight: 800, fontSize: 8.2, color: MIDNIGHT }}>{doc.company.notice}</Text> : null}
         </View>
       </Page>
     </Document>

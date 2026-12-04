@@ -60,6 +60,7 @@ export async function GET(request: Request) {
         company: {
           name: company?.company_name ?? "Kaizen Waste, LLC",
           remittanceAddress: company?.remittance_address ?? "",
+          notice: company?.remittance_notice?.trim() || null,
           achInstructions: company?.ach_instructions ?? null,
           contactLine: layout.contact && contact ? `Questions: ${contact}.` : "Questions: invoices@kaizen-waste.com or (602) 341-5575.",
           phone: company?.company_phone ?? null,

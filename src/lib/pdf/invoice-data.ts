@@ -3,7 +3,7 @@ import type { TemplateOptions } from "./template";
 
 /** Everything the invoice PDF shows. Built once, at the moment of generation. */
 export type InvoiceDocument = {
-  company: { name: string; remittanceAddress: string; achInstructions: string | null; contactLine: string; phone: string | null; email: string | null };
+  company: { name: string; remittanceAddress: string; notice?: string | null; achInstructions: string | null; contactLine: string; phone: string | null; email: string | null };
   /** Which blocks print, from the template this property uses. */
   layout: TemplateOptions;
   invoice: {

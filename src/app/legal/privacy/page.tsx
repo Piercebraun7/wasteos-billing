@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy Policy · Kaizen Waste billi
 
 const sections: Section[] = [
   { heading: "Who we are", body: [
-    "The Kaizen Waste billing application (the \"App\") is operated by Kaizen Waste, LLC (\"Kaizen\", \"we\", \"us\"), 3459 E Pasadena Ave, Phoenix, AZ 85018. Kaizen uses the App to bill its own customers for waste services. This policy explains what information the App holds, why, and who can see it.",
+    "The Kaizen Waste billing application (the \"App\") is operated by Kaizen Waste, LLC (\"Kaizen\", \"we\", \"us\"), 441 S 48th St, Tempe, AZ 85281. Kaizen uses the App to bill its own customers for waste services. This policy explains what information the App holds, why, and who can see it.",
   ] },
   { heading: "Information the App holds", body: [
     "Business contact details: the names and work email addresses of the people at a property or management company who receive its invoices.",
@@ -42,7 +42,7 @@ const sections: Section[] = [
   ] },
   { heading: "Changes and contact", body: [
     "We may update this policy. The effective date at the top shows the current version.",
-    "Questions or requests: Kaizen Waste, LLC, 3459 E Pasadena Ave, Phoenix, AZ 85018, (602) 341-5575, invoices@kaizen-waste.com.",
+    "Questions or requests: Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281, (602) 341-5575, invoices@kaizen-waste.com.",
   ] },
 ];
 
