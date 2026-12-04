@@ -41,7 +41,7 @@ export function EmailChips({ name, initial, label, autoSave = false }: { name: s
       <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-2xl border border-line bg-white px-2 py-1.5 focus-within:border-slate-400">
         <span className="pl-1 pr-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-mute">{label}</span>
         {emails.map((e) => (
-          <span key={e} className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm text-ink">
+          <span key={e} className="inline-flex max-w-full items-center gap-1 break-all rounded-full bg-slate-100 py-1 pl-3 pr-1 text-sm text-ink">
             {e}
             <button type="button" onClick={() => remove(e)} aria-label={`Remove ${e}`} className="grid size-5 place-items-center rounded-full text-slate-500 hover:bg-slate-300 hover:text-ink">×</button>
           </span>
@@ -56,7 +56,7 @@ export function EmailChips({ name, initial, label, autoSave = false }: { name: s
           onBlur={() => commit(typed)}
           placeholder={emails.length ? "Add another" : "No one. Type an email address"}
           aria-label={`${label}: add an email address`}
-          className="h-8 min-w-[11rem] flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-slate-400"
+          className="h-8 min-w-[8rem] flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-slate-400"
         />
         <input ref={hidden} type="hidden" name={name} value={emails.join(", ")} />
       </div>
