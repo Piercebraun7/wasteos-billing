@@ -71,7 +71,7 @@ export function PropertyTabs({ current }: { current: "list" | "schedule" | "cont
   );
 }
 
-export function SettingsTabs({ current }: { current: "general" | "items" | "templates" | "quickbooks" }) {
+export function SettingsTabs({ current }: { current: "general" | "items" | "templates" | "quickbooks" | "logins" }) {
   return (
     <Tabs
       current={current}
@@ -80,6 +80,7 @@ export function SettingsTabs({ current }: { current: "general" | "items" | "temp
         { key: "items", href: "/items", label: "Products and services" },
         { key: "templates", href: "/templates", label: "Invoice templates" },
         { key: "quickbooks", href: "/quickbooks", label: "QuickBooks" },
+        { key: "logins", href: "/settings/logins", label: "Customer logins" },
       ]}
     />
   );

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { monthLabel } from "@/lib/billing/dates";
 import { formatDate } from "@/lib/format";
 import { formatCents } from "@/lib/money";
@@ -27,12 +28,18 @@ export function CustomerAccount({
   balanceCents,
   invoices,
   pdfHref,
+  actions,
+  under,
 }: {
   propertyName: string;
   clientName: string;
   balanceCents: number;
   invoices: CustomerInvoice[];
   pdfHref: (invoiceId: string) => string;
+  /** Buttons shown under the totals, for example a statement download. */
+  actions?: ReactNode;
+  /** Something extra under one invoice's row, for example a form to ask about it. */
+  under?: (invoice: CustomerInvoice) => ReactNode;
 }) {
   const open = invoices.filter((i) => i.remainingCents > 0);
   const paid = invoices.filter((i) => i.remainingCents === 0);
@@ -56,6 +63,7 @@ export function CustomerAccount({
         <a href={pdfHref(i.id)} target="_blank" rel="noreferrer" className="hidden rounded-full border border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-slate-50 sm:block">
           PDF
         </a>
+        {under && <div className="col-span-full">{under(i)}</div>}
       </li>
     );
   };
@@ -68,7 +76,7 @@ export function CustomerAccount({
           <div>
             <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/50">Your account with Kaizen Waste</p>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{propertyName}</h1>
-            <p className="mt-1 text-[15px] text-white/60">{clientName}</p>
+            {clientName && <p className="mt-1 text-[15px] text-white/60">{clientName}</p>}
           </div>
           <div className="sm:text-right">
             <p className="font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-white/50">Total amount due</p>
@@ -76,6 +84,7 @@ export function CustomerAccount({
             {overdue > 0 && <p className="mt-1 text-sm font-medium text-red-300">{formatCents(overdue)} is past due</p>}
           </div>
         </div>
+        {actions && <div className="relative mt-6 flex flex-wrap gap-2">{actions}</div>}
       </div>
 
       <section>

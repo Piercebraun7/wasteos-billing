@@ -4,10 +4,12 @@ import { Wordmark } from "@/components/ui";
 import { createClient, currentUser, isBillingAdmin } from "@/lib/supabase/server";
 import { LoginForm } from "./login-form";
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ link?: string }> }) {
   const supabase = await createClient();
   const user = await currentUser(supabase);
   if (isBillingAdmin(user)) redirect("/");
+  if (user) redirect("/portal");
+  const { link } = await searchParams;
 
   return (
     <main className="relative flex min-h-screen flex-1 flex-col overflow-hidden bg-night text-white">
@@ -28,6 +30,11 @@ export default async function LoginPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-tomato">Accounts receivable</p>
           <h1 className="mt-3 text-4xl font-extrabold tracking-tight sm:text-5xl">Sign in.</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-white/55">Billing, statements, and balances for Kaizen Waste.</p>
+          {link === "bad" && (
+            <p role="alert" className="mt-6 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+              That sign-in link has expired or was already used. Ask for a fresh one below.
+            </p>
+          )}
           <div className="mt-8 rounded-3xl border border-white/10 bg-white/[0.04] p-6 shadow-2xl shadow-black/40 backdrop-blur-xl">
             <LoginForm siteKey={process.env.TURNSTILE_SITE_KEY?.trim() || null} />
           </div>

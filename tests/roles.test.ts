@@ -26,6 +26,8 @@ const pretender: Identity = {
   claims: { sub: STRANGER, user_metadata: { role: "billing_admin" } },
 };
 const anon: Identity = { role: "anon" };
+// A customer login given chosen properties (property A only).
+const PORTAL = "00000000-0000-0000-0000-0000000000d1";
 
 const ALL_TABLES = [
   "customers", "owner_entities", "properties", "billing_accounts", "customer_users",
@@ -33,7 +35,7 @@ const ALL_TABLES = [
   "contract_phases", "contract_event_rates", "invoices", "billable_events", "invoice_lines",
   "payments", "payment_applications", "credit_memos", "adjustments", "disputes",
   "ledger_entries", "rebate_accruals", "email_sends", "qbo_sync_log",
-  "source_discrepancies", "app_settings", "audit_log", "service_items", "recurring_invoices", "rate_increases", "invoice_templates", "qbo_connection", "late_fee_waivers", "send_holds",
+  "source_discrepancies", "app_settings", "audit_log", "service_items", "recurring_invoices", "rate_increases", "invoice_templates", "qbo_connection", "late_fee_waivers", "send_holds", "portal_users", "portal_access", "portal_messages",
 ];
 // What a customer contact may read (their own rows only).
 const CUSTOMER_TABLES = [
@@ -140,6 +142,9 @@ beforeAll(async () => {
     await db.query("delete from public.late_fee_templates"); await db.query("insert into public.late_fee_templates (name, percent_bps, grace_days) values ('Unconfirmed 1.5%', 150, 5)");
     await seedCustomer("A", USER_A);
     await seedCustomer("B", USER_B);
+    await db.query("insert into public.portal_users (user_id, email) values ($1, 'manager@example.com')", [PORTAL]);
+    await db.query("insert into public.portal_access (user_id, account_id) values ($1, $2)", [PORTAL, ids.A.account]);
+    await db.query("insert into public.portal_messages (account_id, invoice_id, user_id, email, kind, message) values ($1, $2, $3, 'x@example.com', 'question', 'Seed')", [ids.B.account, ids.B.sent, USER_B]);
   }, { commit: true });
 }, 60_000);
 
@@ -365,5 +370,58 @@ describe("contract rules", () => {
     await expect(
       as(db, admin, () => db.query("insert into public.billing_accounts (property_id, customer_id) values ($1, $2)", [ids.A.property, ids.B.customer])),
     ).rejects.toThrow(/duplicate key/);
+  });
+});
+
+describe("customer login for chosen properties", () => {
+  const login: Identity = { role: "authenticated", claims: { sub: PORTAL, email: "manager@example.com" } };
+  it("sees the sent invoice for their property, and nothing of the other property or any draft", async () => {
+    await as(db, login, async (d) => {
+      const invoices = (await d.query<{ id: string }>("select id from public.invoices")).rows.map((r) => r.id);
+      expect(invoices).toEqual([ids.A.sent]);
+      expect((await d.query<{ id: string }>("select id from public.billing_accounts")).rows.map((r) => r.id)).toEqual([ids.A.account]);
+      expect(await count(d, "invoice_lines")).toBe(1);
+      // Payments are listed by customer, which a property login is not given.
+      expect(await count(d, "payments")).toBe(0);
+      expect(await count(d, "portal_messages")).toBe(0);
+      for (const table of ["app_settings", "billing_contacts", "contracts", "email_sends", "audit_log", "invoice_templates", "qbo_connection"]) expect(await count(d, table), table).toBe(0);
+    });
+  });
+
+  it("cannot give themselves another property, or change anything", async () => {
+    await as(db, login, async (d) => {
+      await expect(d.query("insert into public.portal_access (user_id, account_id) values ($1, $2)", [PORTAL, ids.B.account])).rejects.toThrow();
+    });
+    await as(db, login, async (d) => {
+      expect((await d.query("update public.invoices set total_cents = 1 where id = $1", [ids.A.sent])).affectedRows).toBe(0);
+      expect((await d.query("delete from public.portal_access where user_id = $1", [PORTAL])).affectedRows).toBe(0);
+    });
+  });
+
+  it("can ask about their own invoice, but not another property's or a draft", async () => {
+    await as(db, login, async (d) => {
+      await d.query("select public.submit_portal_message($1, 'question', 'Why is this higher?')", [ids.A.sent]);
+      const mine = (await d.query<{ account_id: string; email: string; message: string }>("select account_id, email, message from public.portal_messages")).rows;
+      expect(mine).toEqual([{ account_id: ids.A.account, email: "manager@example.com", message: "Why is this higher?" }]);
+    });
+    await as(db, login, async (d) => {
+      await expect(d.query("select public.submit_portal_message($1, 'dispute', 'Not mine')", [ids.B.sent])).rejects.toThrow(/Invoice not found/);
+    });
+    await as(db, login, async (d) => {
+      await expect(d.query("select public.submit_portal_message($1, 'question', 'Draft?')", [ids.A.draft])).rejects.toThrow(/Invoice not found/);
+    });
+    await as(db, login, async (d) => {
+      await expect(d.query("select public.submit_portal_message($1, 'question', '   ')", [ids.A.sent])).rejects.toThrow(/2,000 characters/);
+    });
+  });
+
+  it("loses everything the moment access is removed", async () => {
+    await db.exec("begin");
+    await db.query("delete from public.portal_users where user_id = $1", [PORTAL]);
+    await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(login.role === "authenticated" ? login.claims : {})]);
+    await db.exec("set local role authenticated");
+    expect(await count(db, "invoices")).toBe(0);
+    expect(await count(db, "billing_accounts")).toBe(0);
+    await db.exec("rollback");
   });
 });
