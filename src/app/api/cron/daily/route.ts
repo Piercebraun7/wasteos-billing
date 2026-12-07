@@ -40,16 +40,20 @@ export async function GET(request: Request) {
     }
   }
 
-  // Every day, after payments are in: draft any late fee that has fallen due. Drafts only; a person approves them.
-  // If QuickBooks is connected but could not be audited, no late fee is drafted on unchecked numbers.
+  // After payments are in, and after any new monthly drafts exist: late fees that have fallen due are added
+  // as lines on each property's waiting draft. A person approves them with that invoice.
+  // If QuickBooks is connected but could not be audited, no late fee is added on unchecked numbers.
   const auditFailed = typeof quickbooks === "object" && quickbooks !== null && "error" in quickbooks;
-  const lateFees = auditFailed ? { created: 0, problems: ["Skipped: QuickBooks could not be audited first."] } : await draftLateFees(supabase, today).catch((e) => ({ created: 0, problems: [e instanceof Error ? e.message : "unknown error"] }));
+  const addLateFees = async () =>
+    auditFailed
+      ? { created: 0, waiting: 0, problems: ["Skipped: QuickBooks could not be audited first."] }
+      : await draftLateFees(supabase, today).catch((e) => ({ created: 0, waiting: 0, problems: [e instanceof Error ? e.message : "unknown error"] }));
 
-  if (daysLeft > daysBefore) return NextResponse.json({ today, drafted: false, reason: `Drafting starts ${daysBefore} days before the 1st.`, quickbooks, lateFees });
+  if (daysLeft > daysBefore) return NextResponse.json({ today, drafted: false, reason: `Drafting starts ${daysBefore} days before the 1st.`, quickbooks, lateFees: await addLateFees() });
 
   try {
     const run = await generateDrafts(supabase, `${today.slice(0, 7)}-01`);
-    return NextResponse.json({ today, drafted: true, created: run.created.length, skipped: run.skipped, quickbooks, lateFees });
+    return NextResponse.json({ today, drafted: true, created: run.created.length, skipped: run.skipped, quickbooks, lateFees: await addLateFees() });
   } catch (e) {
     return NextResponse.json({ today, drafted: false, error: e instanceof Error ? e.message : "unknown error", quickbooks }, { status: 500 });
   }

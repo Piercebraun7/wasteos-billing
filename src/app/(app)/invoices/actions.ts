@@ -314,18 +314,24 @@ export async function removeDraftLine(fd: FormData) {
   const id = text(fd, "invoice_id");
   const lineId = text(fd, "line_id");
   const [{ data: lines }, { data: invoice }] = await Promise.all([
-    supabase.from("invoice_lines").select("id, amount_cents").eq("invoice_id", id),
+    supabase.from("invoice_lines").select("id, amount_cents, related_invoice_id, late_fee_period").eq("invoice_id", id),
     supabase.from("invoices").select("status").eq("id", id).maybeSingle(),
   ]);
   if (invoice?.status !== "draft") toInvoice(id, "error", "Only a draft can be changed.");
   const rest = (lines ?? []).filter((l) => l.id !== lineId);
   if (rest.length === 0) toInvoice(id, "error", "This is the only line. To drop the whole invoice, reject the draft in Review.");
   if (rest.reduce((sum, l) => sum + Number(l.amount_cents), 0) < 0) toInvoice(id, "error", "Removing that line would make the total negative.");
+  // Taking a late fee off a draft waives it for good. Without a record, it would be added again the next morning.
+  const fee = (lines ?? []).find((l) => l.id === lineId && l.late_fee_period !== null && l.related_invoice_id);
+  if (fee) {
+    const waived = await supabase.from("late_fee_waivers").upsert({ invoice_id: fee.related_invoice_id, period: fee.late_fee_period }, { onConflict: "invoice_id,period", ignoreDuplicates: true });
+    if (waived.error) toInvoice(id, "error", `The late fee could not be waived, so it was left on: ${waived.error.message}`);
+  }
   const { error } = await supabase.from("invoice_lines").delete().eq("id", lineId).eq("invoice_id", id);
   if (error) toInvoice(id, "error", error.message);
   const recalc = await supabase.rpc("recalculate_draft", { p_invoice_id: id });
   if (recalc.error) toInvoice(id, "error", recalc.error.message);
-  toInvoice(id, "saved", "Line removed. The total is updated.");
+  toInvoice(id, "saved", fee ? "Late fee waived and taken off this invoice. It will not be charged again for that period." : "Line removed. The total is updated.");
 }
 
 /** Changes a draft's dates and message. */

@@ -64,7 +64,7 @@ export default async function InvoicePage({
       })
     : null;
   const canVoid = ["approved", "sent"].includes(invoice.status) && credited === 0 && paid === 0;
-  const lines = [...(invoice.lines as { id: string; description: string; amount_cents: number; sort_order: number; period_start: string | null; quantity: number; unit_price_cents: number; line_type: string }[])].sort((a, b) => a.sort_order - b.sort_order);
+  const lines = [...(invoice.lines as { id: string; description: string; amount_cents: number; sort_order: number; period_start: string | null; quantity: number; unit_price_cents: number; line_type: string; late_fee_period?: number | null }[])].sort((a, b) => a.sort_order - b.sort_order);
   const isDraft = invoice.status === "draft";
   // Only needed while the invoice can still be changed.
   const [itemsRes, bulkRes] = isDraft
@@ -158,7 +158,7 @@ export default async function InvoicePage({
                     <form action={removeDraftLine}>
                       <input type="hidden" name="invoice_id" value={invoice.id} />
                       <input type="hidden" name="line_id" value={l.id} />
-                      <SubmitButton className="rounded-full px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50">Remove</SubmitButton>
+                      <SubmitButton className="rounded-full px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50">{l.late_fee_period != null ? "Waive late fee" : "Remove"}</SubmitButton>
                     </form>
                   )}
                 </span>

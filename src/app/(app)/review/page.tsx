@@ -12,7 +12,7 @@ import { isServiceCategory, SERVICE_ORDER, SERVICES, type ServiceCategory } from
 import { InvoiceTabs } from "@/components/section-tabs";
 import { rejectAll, approveAll, approveInvoice, generateDraftsAction, rejectDraft, updateDraftLine } from "./actions";
 
-type Line = { id: string; description: string; amount_cents: number; quantity: number; unit_price_cents: number; sort_order: number; contract_phase_id: string | null; line_type: string };
+type Line = { id: string; description: string; amount_cents: number; quantity: number; unit_price_cents: number; sort_order: number; contract_phase_id: string | null; line_type: string; late_fee_period?: number | null };
 type Draft = {
   id: string;
   account_id: string;
@@ -180,6 +180,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         const previousPhases = new Set((previous?.lines ?? []).map((l) => l.contract_phase_id).filter(Boolean));
         const flags: string[] = [];
         if (d.late_fee_for) flags.push("Late fee: reject it to waive the fee");
+        const feeLines = d.lines.filter((l) => l.line_type === "late_fee" && l.late_fee_period != null);
+        if (feeLines.length) flags.push(`Includes ${feeLines.length === 1 ? "a late fee" : `${feeLines.length} late fees`} (${formatCents(feeLines.reduce((s, l) => s + Number(l.amount_cents), 0))}): open the invoice and remove the line to waive it`);
         const oneOff = d.kind === "ad_hoc";
         if (!previous && !oneOff) flags.push("First invoice for this service");
         if (phases.size > 1 || (previous && previous.origin === "app" && [...phases].some((p) => !previousPhases.has(p)))) flags.push("Rate change this month");

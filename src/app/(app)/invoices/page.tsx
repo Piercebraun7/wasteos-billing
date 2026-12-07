@@ -50,7 +50,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
     supabase.from("app_settings").select("overdue_grace_days, email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
-    supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee"),
+    supabase.from("invoice_lines").select("invoice_id").eq("line_type", "late_fee").is("late_fee_period", null),
   ]);
   // Invoices that carry a late fee line themselves, which is how fees charged in QuickBooks arrive.
   const feeLineIds = new Set((feeLines.data ?? []).map((l) => l.invoice_id as string));

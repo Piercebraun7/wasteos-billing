@@ -255,7 +255,7 @@ export async function dismissReminder(fd: FormData) {
   redirect(`/invoices?view=unpaid&${error ? "error" : "saved"}=${encodeURIComponent(error ? error.message : `No reminder will be sent for invoice ${invoice?.invoice_number}.`)}`);
 }
 
-/** Drafts any late fees that have fallen due. They wait in Review; nothing is charged until approved. */
+/** Adds any late fees that have fallen due to each property's draft invoice in Review. Nothing is charged until that draft is approved. */
 export async function checkLateFees() {
   const { supabase } = await requireAdmin();
   // Payments are read from QuickBooks first. If that cannot be done, no late fee is drafted.
@@ -264,14 +264,14 @@ export async function checkLateFees() {
     const audit = "error" in qbo ? qbo : await syncFromQuickBooks(supabase, qbo);
     if ("error" in audit) {
       revalidatePath("/", "layout");
-      redirect(`/invoices?view=unpaid&error=${encodeURIComponent(`No late fees were drafted, because QuickBooks could not be checked for payments first: ${audit.error}`)}`);
+      redirect(`/invoices?view=unpaid&error=${encodeURIComponent(`No late fees were added, because QuickBooks could not be checked for payments first: ${audit.error}`)}`);
     }
   }
   const run = await draftLateFees(supabase, todayInPhoenix());
   revalidatePath("/", "layout");
-  const message = run.created
-    ? `${run.created} late fee${run.created === 1 ? "" : "s"} drafted. Approve or reject ${run.created === 1 ? "it" : "them"} in Review.`
-    : "No new late fees are due.";
+  const added = run.created ? `${run.created} late fee${run.created === 1 ? "" : "s"} added as a line on the property's draft invoice in Review.` : "";
+  const waiting = run.waiting ? `${run.waiting} late fee${run.waiting === 1 ? " is" : "s are"} due but the property has no draft invoice yet, so ${run.waiting === 1 ? "it" : "they"} will go on its next one.` : "";
+  const message = [added, waiting].filter(Boolean).join(" ") || "No new late fees are due.";
   redirect(`/invoices?view=unpaid&${run.problems.length ? "error" : "saved"}=${encodeURIComponent(run.problems.length ? `${message} Problems: ${run.problems.join("; ")}` : message)}`);
 }
 
