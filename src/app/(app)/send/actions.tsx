@@ -411,3 +411,61 @@ export async function voidFromSend(fd: FormData) {
   await supabase.from("send_holds").delete().eq("invoice_id", id);
   back("saved", `Invoice ${invoice?.invoice_number ?? ""} voided. Its amount is off the balance and it will not be sent.${invoice?.qbo_invoice_id ? " It is still in QuickBooks: void it there too, so the books match." : ""}`);
 }
+
+/**
+ * Sends a property its statement of account from the account page: the
+ * statement of every open invoice, and, when ticked, a copy of each invoice.
+ * It goes through the same QuickBooks check as a reminder.
+ */
+export async function sendStatement(fd: FormData) {
+  const { supabase, user } = await requireAdmin();
+  const accountId = String(fd.get("account_id") ?? "");
+  const done = (kind: "saved" | "error", message: string): never => {
+    revalidatePath(`/customers/${accountId}`);
+    redirect(`/customers/${accountId}?${kind}=${encodeURIComponent(message)}#statement`);
+  };
+  if (!/^[0-9a-f-]{36}$/i.test(accountId)) redirect("/customers");
+  const subject = String(fd.get("subject") ?? "").trim();
+  const text = String(fd.get("body") ?? "").trim();
+  if (!subject || !text) done("error", "The email needs a subject and a message.");
+  const withInvoices = fd.get("with_invoices") === "on";
+
+  const [account, settings] = await Promise.all([
+    supabase.from("billing_accounts").select("property:properties(name), contacts:billing_contacts(email, is_active, delivery)").eq("id", accountId).single(),
+    supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle(),
+  ]);
+  if (account.error) done("error", account.error.message);
+  const acct = account.data as unknown as { property: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
+  const contacts = acct.contacts.filter((c) => c.is_active);
+  const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
+  if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
+
+  const open = await loadOpenInvoices(supabase, accountId);
+  if ("error" in open) done("error", `Nothing was sent. ${open.error}`);
+  const invoices = open as OpenInvoice[];
+  if (invoices.length === 0) done("error", "Nothing is open on this property, so there is no statement to send.");
+  // The page listed these invoices. If that list has changed since, stop, so what is sent is what was read.
+  if (invoices.map((i) => i.id).sort().join(",") !== String(fd.get("invoice_ids") ?? "").split(",").filter(Boolean).sort().join(",")) {
+    done("error", "Nothing was sent: an invoice on this property has been paid, voided, or sent since the page was opened. Look at the statement again.");
+  }
+  const mismatch = await confirmWithQuickBooks(supabase, invoices, fd.get("balance_checked") === "yes");
+  if (mismatch) done("error", mismatch);
+
+  const statement = await statementCopy(supabase, accountId, invoices, todayInPhoenix());
+  if (!statement) done("error", "The statement could not be prepared, so nothing was sent.");
+  const attachments: Attachment[] = [{ filename: "Kaizen Waste Statement of Account.pdf", content: statement! }];
+  if (withInvoices) {
+    for (const inv of invoices) {
+      const copy = await invoiceCopy(supabase, inv);
+      if (!copy) done("error", `The copy of invoice ${inv.invoice_number} could not be prepared, so nothing was sent.`);
+      attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content: copy! });
+    }
+  }
+
+  const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, bcc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
+  if ("error" in sent) done("error", `${acct.property.name}: ${sent.error}`);
+  const log = await supabase.from("email_sends").insert({ account_id: accountId, kind: "statement", recipients: to, cc, subject, sent_at: new Date().toISOString(), provider_message_id: (sent as { id: string }).id });
+  if (log.error) done("error", `The statement was sent, but recording it failed: ${log.error.message}`);
+  done("saved", `Statement sent to ${to.join(", ")}${withInvoices ? `, with a copy of ${invoices.length === 1 ? "the invoice" : `all ${invoices.length} invoices`}` : ""}.`);
+}

@@ -4,6 +4,7 @@ import { Card, inputClass, Notice, PageHeader, primaryButton } from "@/component
 import { requireAdmin } from "@/lib/auth";
 import { invoiceEmail } from "@/lib/email/invoice-email";
 import { reminderEmail } from "@/lib/email/reminder-email";
+import { statementEmail } from "@/lib/email/statement-email";
 import { FIELDS, TEMPLATE_KEYS, TEMPLATES, wordingFor, type TemplateKey } from "@/lib/email/templates";
 import { saveWording } from "./actions";
 
@@ -12,6 +13,7 @@ function example(key: TemplateKey, settings: Parameters<typeof reminderEmail>[0]
   const propertyName = "Example Property";
   if (key === "invoice_one") return invoiceEmail({ propertyName, invoices: [{ number: 1228, totalCents: 186250, dueDate: "2026-12-31", serviceMonth: "2026-11-01", kind: "scheduled" }], balanceCents: 186250, settings });
   if (key === "invoice_many") return invoiceEmail({ propertyName, invoices: [{ number: 1228, totalCents: 186250, dueDate: "2026-12-31", serviceMonth: "2026-11-01", kind: "scheduled" }, { number: 1229, totalCents: 35000, dueDate: "2026-12-31", serviceMonth: "2026-11-01", kind: "ad_hoc" }], balanceCents: 221250, settings });
+  if (key === "statement") return statementEmail({ propertyName, invoices: [{ number: 1228, dueDate: "2026-12-31", openCents: 186250 }, { number: 1229, dueDate: "2027-01-10", openCents: 35000 }], withInvoices: true, settings });
   if (key === "reminder_due") return reminderEmail({ propertyName, invoices: [{ number: 1228, dueDate: "2026-12-31", openCents: 186250 }], balanceCents: 221250, hasStatement: true, settings, today: "2027-01-10" });
   if (key === "reminder_upcoming") return reminderEmail({ propertyName, invoices: [{ number: 1228, dueDate: "2026-12-31", openCents: 186250 }], balanceCents: 186250, hasStatement: false, settings, today: "2026-12-20" });
   return reminderEmail({ propertyName, invoices: [{ number: 1228, dueDate: "2026-12-31", openCents: 186250 }, { number: 1229, dueDate: "2026-12-31", openCents: 35000 }], balanceCents: 221250, hasStatement: false, settings, today: "2027-01-10" });

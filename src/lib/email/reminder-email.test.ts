@@ -66,3 +66,19 @@ describe("email wording templates", () => {
     expect(fill({ subject: "a", body: "b" }, {} as never).text).toBe("b");
   });
 });
+
+import { statementEmail } from "./statement-email";
+
+describe("statement of account email", () => {
+  const invoices = [{ number: 1195, dueDate: "2026-11-30", openCents: 30000 }, { number: 1203, dueDate: "2026-12-31", openCents: 186250 }];
+  it("lists every open invoice, totals them, and says what is attached", () => {
+    const plain = statementEmail({ propertyName: "Liberty Farms", invoices, withInvoices: false, settings: null });
+    expect(plain.subject).toBe("Statement of Account: Liberty Farms");
+    expect(plain.text).toContain("Invoice 1195: $300.00 open, due Nov 30, 2026\nInvoice 1203: $1,862.50 open, due Dec 31, 2026");
+    expect(plain.text).toContain("Total account balance: $2,162.50");
+    expect(plain.text).toContain("The statement is attached. Checks can be mailed");
+    expect(plain.text).not.toContain("{");
+    const full = statementEmail({ propertyName: "Liberty Farms", invoices, withInvoices: true, settings: null });
+    expect(full.text).toContain("The statement is attached. A copy of each invoice is attached as well.");
+  });
+});

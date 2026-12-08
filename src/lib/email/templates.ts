@@ -22,7 +22,7 @@ export const FIELDS = {
 } as const;
 export type Field = keyof typeof FIELDS;
 
-export type TemplateKey = "invoice_one" | "invoice_many" | "reminder_due" | "reminder_upcoming" | "reminder_many";
+export type TemplateKey = "invoice_one" | "invoice_many" | "reminder_due" | "reminder_upcoming" | "reminder_many" | "statement";
 export type Wording = { subject: string; body: string };
 
 const CHECKS = "Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281.";
@@ -57,6 +57,12 @@ export const TEMPLATES: Record<TemplateKey, { label: string; when: string } & Wo
     when: "One reminder covering every overdue invoice on a property.",
     subject: "Reminder: {property}, Invoices {invoice_numbers} Past Due",
     body: ["Hello,", "", "This is a friendly reminder that the following invoices for {property} are past their due dates, and we have not yet recorded payment in full for them:", "", "{invoice_list}", "Total past due: {past_due_total}", "Total account balance, including invoices not yet due: {account_balance}", "", `{attachments} ${CHECKS}`, "", "If payment is already on its way, thank you, and please disregard this note.", "{questions}", "", "Thank you,", "{signoff}"].join("\n"),
+  },
+  statement: {
+    label: "Statement of account",
+    when: "Sent from a property's account page: the statement of everything open, with or without a copy of each invoice.",
+    subject: "Statement of Account: {property}",
+    body: ["Hello,", "", "Attached is the current statement of account for {property}. It lists every invoice that is still open:", "", "{invoice_list}", "", "Total account balance: {account_balance}", "", `{attachments} ${CHECKS}`, "", "If payment is already on its way, thank you.", "{questions}", "", "Thank you,", "{signoff}"].join("\n"),
   },
 };
 export const TEMPLATE_KEYS = Object.keys(TEMPLATES) as TemplateKey[];

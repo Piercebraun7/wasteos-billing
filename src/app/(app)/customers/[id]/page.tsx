@@ -1,5 +1,9 @@
 import { remindersSent } from "@/lib/billing/reminders-sent";
 import Link from "next/link";
+import { loadOpenInvoices } from "@/lib/billing/open-invoices";
+import { readRules } from "@/lib/email/copies";
+import { statementEmail } from "@/lib/email/statement-email";
+import { StatementForm } from "./statement-form";
 import { notFound } from "next/navigation";
 import { Card, Empty, Eyebrow, Notice, primaryButton, secondaryButton, Stat } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
@@ -24,10 +28,10 @@ const PILL: Record<string, string> = {
   Void: "bg-slate-50 text-slate-400 ring-slate-200",
 };
 
-export default async function AccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ show?: string }> }) {
+export default async function AccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ show?: string; saved?: string; error?: string }> }) {
   const { supabase } = await requireAdmin();
   const { id } = await params;
-  const { show } = await searchParams;
+  const { show, saved, error } = await searchParams;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const today = todayInPhoenix();
   const month = `${today.slice(0, 7)}-01`;
@@ -53,6 +57,16 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const lateFeesOpen = stats.invoices.reduce((s, i) => s + Math.min(i.openCents, feeByInvoice.get(i.id) ?? 0), 0);
 
   const sentReminders = await remindersSent(supabase, id);
+  // What a statement would cover right now: every sent invoice with something still open.
+  const [openRes, emailSettings, lastStatement] = await Promise.all([
+    loadOpenInvoices(supabase, id),
+    supabase.from("app_settings").select("email_rules, email_templates, company_email, company_phone, email_signoff").maybeSingle(),
+    supabase.from("email_sends").select("sent_at, recipients").eq("account_id", id).eq("kind", "statement").order("sent_at", { ascending: false }).limit(1),
+  ]);
+  const openInvoices = "error" in openRes ? [] : openRes;
+  const openTotal = openInvoices.reduce((sum, i) => sum + i.openCents, 0);
+  const statementWording = statementEmail({ propertyName: account.property.name, invoices: openInvoices.map((i) => ({ number: i.invoice_number, dueDate: i.due_date, openCents: i.openCents })), withInvoices: false, settings: emailSettings.data });
+  const statementWithCopies = statementEmail({ propertyName: account.property.name, invoices: openInvoices.map((i) => ({ number: i.invoice_number, dueDate: i.due_date, openCents: i.openCents })), withInvoices: true, settings: emailSettings.data });
   const view = show === "open" || show === "paid" ? show : "all";
   const shown = stats.invoices.filter((i) => (view === "open" ? i.openCents > 0 : view === "paid" ? i.state === "Paid" : true));
   const to = account.contacts.filter((c) => c.is_active && c.delivery !== "cc");
@@ -80,6 +94,8 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
           <Link href={`/accounts/${account.id}/preview`} className={secondaryButton}>What the customer sees</Link>
         </div>
       </div>
+      {saved && <Notice kind="ok">{saved}</Notice>}
+      {error && <Notice kind="error">{error}</Notice>}
       {"error" in activity && <Notice kind="error">Could not load this account&apos;s history: {activity.error}</Notice>}
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -131,6 +147,25 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             </ul>
           )}
           <Link href={`/accounts/${account.id}?tab=contacts`} className="mt-3 inline-block text-sm font-medium text-ink underline underline-offset-4">Change contacts</Link>
+        </Card>
+      </div>
+
+      <div id="statement" className="scroll-mt-6">
+        <Card title="Send a statement of account" description="One email with the statement of everything open on this property. It is checked against QuickBooks when you click Send.">
+          {openInvoices.length === 0 ? (
+            <p className="text-[15px] text-mute">Nothing is open on a sent invoice, so there is no statement to send.</p>
+          ) : (
+            <StatementForm
+              accountId={account.id}
+              invoices={openInvoices.map((i) => ({ id: i.id, number: i.invoice_number, dueDate: i.due_date, openCents: i.openCents, overdue: i.due_date < today }))}
+              totalCents={openTotal}
+              to={to.map((c) => c.email)}
+              rules={readRules(emailSettings.data?.email_rules)}
+              plain={statementWording}
+              withCopies={statementWithCopies}
+              lastSent={lastStatement.data?.[0]?.sent_at ? formatDate(String(lastStatement.data[0].sent_at).slice(0, 10)) : null}
+            />
+          )}
         </Card>
       </div>
 
