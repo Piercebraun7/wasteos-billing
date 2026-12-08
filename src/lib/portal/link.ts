@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmail } from "../email/resend";
+import { CHECKS } from "../email/templates";
 
 /** The address customers reach the site at, for links in email. */
 export function siteUrl(): string {
@@ -33,6 +34,7 @@ export async function emailSignInLink(service: SupabaseClient, email: string, ki
     "",
     "The link works once and expires in about an hour. Open it and press Sign in. You can ask for a fresh one at any time from the sign-in page. If you did not ask for this, you can ignore this email.",
     "",
+    CHECKS,
     questions,
     "",
     "Thank you,",

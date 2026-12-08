@@ -25,7 +25,8 @@ export type Field = keyof typeof FIELDS;
 export type TemplateKey = "invoice_one" | "invoice_many" | "reminder_due" | "reminder_upcoming" | "reminder_many" | "statement";
 export type Wording = { subject: string; body: string };
 
-const CHECKS = "Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281.";
+/** The line every customer email carries about where to send payment. */
+export const CHECKS = "Our address has changed! Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281.";
 
 export const TEMPLATES: Record<TemplateKey, { label: string; when: string } & Wording> = {
   invoice_one: {

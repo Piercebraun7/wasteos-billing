@@ -16,7 +16,7 @@ describe("reminder email", () => {
       "Amount due on invoice 1199: $350.00",
       "Total account balance: $700.00",
       "",
-      "A copy of the invoice is attached. A statement listing every open invoice on the account is attached as well. Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281.",
+      "A copy of the invoice is attached. A statement listing every open invoice on the account is attached as well. Our address has changed! Checks can be mailed to Kaizen Waste, LLC, 441 S 48th St, Tempe, AZ 85281.",
       "",
       "If payment is already on its way, thank you, and please disregard this note.",
       "Questions: invoices@kaizen-waste.com or (602) 341-5575.",
@@ -76,7 +76,7 @@ describe("statement of account email", () => {
     expect(plain.subject).toBe("Statement of Account: Liberty Farms");
     expect(plain.text).toContain("Invoice 1195: $300.00 open, due Nov 30, 2026\nInvoice 1203: $1,862.50 open, due Dec 31, 2026");
     expect(plain.text).toContain("Total account balance: $2,162.50");
-    expect(plain.text).toContain("The statement is attached. Checks can be mailed");
+    expect(plain.text).toContain("The statement is attached. Our address has changed! Checks can be mailed");
     expect(plain.text).not.toContain("{");
     const full = statementEmail({ propertyName: "Liberty Farms", invoices, withInvoices: true, settings: null });
     expect(full.text).toContain("The statement is attached. A copy of each invoice is attached as well.");
