@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Recipients } from "@/components/recipients";
 import { SubmitButton } from "@/components/submit-button";
 import { inputClass, primaryButton } from "@/components/ui";
 import type { CopyRule } from "@/lib/email/copies";
@@ -15,11 +16,12 @@ type Wording = { subject: string; text: string };
  * and the wording. Ticking "attach each invoice" adds a PDF copy of every
  * open invoice and changes the sentence that says what is attached.
  */
-export function StatementForm({ accountId, invoices, totalCents, to, rules, plain, withCopies, lastSent }: {
+export function StatementForm({ accountId, invoices, totalCents, to, cc, rules, plain, withCopies, lastSent }: {
   accountId: string;
   invoices: { id: string; number: number; dueDate: string; openCents: number; overdue: boolean }[];
   totalCents: number;
   to: string[];
+  cc: string[];
   rules: CopyRule[];
   plain: Wording;
   withCopies: Wording;
@@ -69,6 +71,8 @@ export function StatementForm({ accountId, invoices, totalCents, to, rules, plai
         </label>
       </div>
 
+      <Recipients to={to} cc={cc} accountId={accountId} />
+
       <details className="rounded-2xl border border-line">
         <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">Read or edit the email</summary>
         <div className="space-y-3 border-t border-line p-4">
@@ -90,8 +94,8 @@ export function StatementForm({ accountId, invoices, totalCents, to, rules, plai
             {rules.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
         </label>
-        {to.length > 0 ? <SubmitButton className={primaryButton}>Send statement</SubmitButton> : <span className="text-sm text-amber-700">Add a contact before sending.</span>}
-        <span className="text-sm text-mute">{to.length > 0 ? `To ${to.join(", ")}` : ""}{lastSent ? ` · last statement sent ${lastSent}` : ""}</span>
+        <SubmitButton className={primaryButton}>Send statement</SubmitButton>
+        {lastSent && <span className="text-sm text-mute">Last statement sent {lastSent}</span>}
       </div>
     </form>
   );

@@ -1,4 +1,6 @@
 import { CopyRuleSelect } from "@/components/copy-rule-select";
+import { Recipients } from "@/components/recipients";
+import { standardRecipients } from "@/lib/email/recipients";
 import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -34,7 +36,7 @@ export default async function InvoicePage({
 
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, property:properties(name), customer:customers(name))")
+    .select("*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*), account:billing_accounts(id, property:properties(name), customer:customers(name), contacts:billing_contacts(email, is_active, delivery))")
     .eq("id", id)
     .maybeSingle();
   if (!invoice) notFound();
@@ -216,6 +218,7 @@ export default async function InvoicePage({
               <form action={sendReminder} className="space-y-3">
                 <input type="hidden" name="invoice_id" value={invoice.id} />
                 <input type="hidden" name="return_to" value="invoice" />
+                <Recipients accountId={invoice.account.id} {...standardRecipients(invoice.account.contacts ?? [])} />
                 <input name="subject" defaultValue={reminder.subject} aria-label="Subject" className={inputClass} />
                 <textarea name="body" defaultValue={reminder.text} rows={12} aria-label="Message" className={`${inputClass} h-auto py-3 leading-relaxed`} />
                 <CopyRuleSelect rules={readRules(settings.data?.email_rules)} />

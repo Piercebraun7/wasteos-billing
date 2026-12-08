@@ -1,4 +1,6 @@
 import { CopyRuleSelect } from "@/components/copy-rule-select";
+import { Recipients } from "@/components/recipients";
+import { standardRecipients } from "@/lib/email/recipients";
 import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { InvoiceTabs } from "@/components/section-tabs";
@@ -27,7 +29,7 @@ type Row = {
   kind: string;
   service_category: string | null;
   total_cents: number;
-  account: { property: { name: string }; customer: { name: string } };
+  account: { property: { name: string }; customer: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
 };
 
 const VIEWS = ["unpaid", "overdue", "paid", "all"] as const;
@@ -43,7 +45,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   const [invoicesRes, applications, credits, reminded, settings, feeLines] = await Promise.all([
     supabase
       .from("invoices")
-      .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name))")
+      .select("id, account_id, invoice_number, service_month, invoice_date, due_date, status, kind, origin, late_fee_for, service_category, total_cents, account:billing_accounts(property:properties(name), customer:customers(name), contacts:billing_contacts(email, is_active, delivery))")
       .neq("status", "draft")
       .order("invoice_date", { ascending: false }),
     supabase.from("payment_applications").select("invoice_id, amount_cents"),
@@ -161,6 +163,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       . Click one to see exactly what the customer will get.
                     </p>
                     {n.carriesFee.length > 0 && <p className="mt-2 text-sm text-amber-800">Invoice {n.carriesFee.join(", ")} has a late fee line on it from QuickBooks, so its attached copy will show that line.</p>}
+                    <div className="mt-3"><Recipients accountId={n.accountId} {...standardRecipients(n.invoices[0].account.contacts ?? [])} /></div>
                     <CopyRuleSelect rules={copyRules} className="mt-2" />
                     <label className="mt-2 flex items-start gap-2 text-sm text-slate-600">
                       <input type="checkbox" name="balance_checked" value="yes" className="mt-0.5 size-4 rounded border-line" />

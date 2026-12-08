@@ -1,4 +1,5 @@
 import { CopyRuleSelect } from "@/components/copy-rule-select";
+import { Recipients } from "@/components/recipients";
 import { readRules } from "@/lib/email/copies";
 import Link from "next/link";
 import { SubmitButton } from "@/components/submit-button";
@@ -130,6 +131,11 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
         const last = defaults.get(account.id);
         const remembered = new Set(((last?.recipient_emails as string[] | undefined) ?? []).map((e) => e.toLowerCase()));
         const total = list.reduce((sum, i) => sum + Number(i.total_cents), 0);
+        // Start from who it went to last time. If none of them is still a contact, start from every contact.
+        const toContacts = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
+        const lastTime = toContacts.filter((e) => remembered.has(e));
+        const keep = (email: string) => lastTime.length === 0 || remembered.has(email.toLowerCase());
+        const startTo = lastTime.length ? lastTime : toContacts;
         const email = invoiceEmail({
           propertyName: account.property.name,
           invoices: list.map((i) => ({ number: Number(i.invoice_number), totalCents: Number(i.total_cents), dueDate: i.due_date, serviceMonth: i.service_month, kind: i.kind })),
@@ -166,14 +172,13 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
                   No contacts yet. Add one on the <Link href="/contacts" className="underline">Contacts</Link> page, or type an address below.
                 </p>
               )}
-              <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-                {contacts.map((c) => (
-                  <label key={c.email} className="flex items-center gap-2 text-[15px] text-slate-700">
-                    <input type="checkbox" name="to" value={c.email} defaultChecked={remembered.size === 0 || remembered.has(c.email.toLowerCase())} className="size-4" />
-                    {c.delivery === "cc" && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-mute">CC</span>}
-                    {c.name} <span className="text-mute">{c.email}</span>
-                  </label>
-                ))}
+              <div className="mt-2">
+                <Recipients
+                  key={`${account.id}-${contacts.map((c) => c.email).join()}`}
+                  accountId={account.id}
+                  to={startTo}
+                  cc={contacts.filter((c) => c.delivery === "cc" && keep(c.email)).map((c) => c.email.toLowerCase())}
+                />
               </div>
               <details className="mt-4 rounded-2xl border border-line">
                 <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-ink">Read or edit the email</summary>
@@ -204,8 +209,7 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
                   </span>
                 </label>
               </div>
-              <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_auto_auto_auto_auto] lg:items-center">
-                <input name="extra" placeholder="Add another email address (optional)" aria-label="Another email address" className={inputClass} />
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
                 <CopyRuleSelect rules={copyRules} />
                 <label className="flex items-center gap-2 text-sm text-slate-600">
                   <input type="checkbox" name="copy_self" defaultChecked={last?.send_copy_to_self ?? false} className="size-4" /> Send copy to myself

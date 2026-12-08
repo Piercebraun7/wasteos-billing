@@ -159,7 +159,8 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               accountId={account.id}
               invoices={openInvoices.map((i) => ({ id: i.id, number: i.invoice_number, dueDate: i.due_date, openCents: i.openCents, overdue: i.due_date < today }))}
               totalCents={openTotal}
-              to={to.map((c) => c.email)}
+              to={to.map((c) => c.email.toLowerCase())}
+              cc={cc.map((c) => c.email.toLowerCase())}
               rules={readRules(emailSettings.data?.email_rules)}
               plain={statementWording}
               withCopies={statementWithCopies}

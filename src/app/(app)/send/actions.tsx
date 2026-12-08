@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { invoiceEmail } from "@/lib/email/invoice-email";
 import { copiesFor } from "@/lib/email/copies";
+import { chosenRecipients } from "@/lib/email/recipients";
 import { sendEmail, type Attachment } from "@/lib/email/resend";
 import { buildInvoiceDocument, pdfPath } from "@/lib/pdf/build";
 import { withOverrides } from "@/lib/pdf/template";
@@ -29,7 +30,7 @@ function back(kind: "saved" | "error", message: string, service = ""): never {
   redirect(`/send?${isServiceCategory(service) ? `service=${service}&` : ""}${kind}=${encodeURIComponent(message)}`);
 }
 
-type Choice = { to: string[]; copySelf: boolean; copyJr: boolean };
+type Choice = { to: string[]; copySelf: boolean; copyJr: boolean; /** Set when the To and CC lines were edited on the page: used exactly as given. */ cc?: string[] };
 
 /**
  * Sends every approved, unsent invoice for one property in a single email,
@@ -77,9 +78,10 @@ async function sendForAccount(
     copyJr: defaults.data?.send_to_jr ?? false,
   };
   const chosen = [...new Set(picked.to.map((e) => e.trim().toLowerCase()).filter((e) => EMAIL.test(e)))];
-  const to = chosen.filter((e) => !ccContacts.has(e));
+  const edited = picked.cc !== undefined;
+  const to = edited ? chosen : chosen.filter((e) => !ccContacts.has(e));
   if (to.length === 0) return `${propertyName}: there is no one in the To line. Add a contact on the Contacts page.`;
-  const { cc, bcc } = copiesFor(settings.data?.email_rules, copyRule, to, chosen.filter((e) => ccContacts.has(e)), [picked.copySelf ? userEmail : "", picked.copyJr ? (settings.data?.copy_address ?? "") : ""]);
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, copyRule, to, edited ? picked.cc! : chosen.filter((e) => ccContacts.has(e)), [picked.copySelf ? userEmail : "", picked.copyJr ? (settings.data?.copy_address ?? "") : ""]);
 
   const attachments: Attachment[] = [];
   for (const inv of invoices) {
@@ -135,7 +137,7 @@ async function sendForAccount(
   const marked = await supabase.from("invoices").update({ status: "sent", sent_at: now }).in("id", invoices.map((i) => i.id)).eq("status", "approved");
   const saved = await supabase
     .from("account_send_defaults")
-    .upsert({ account_id: accountId, recipient_emails: chosen, send_copy_to_self: picked.copySelf, send_to_jr: picked.copyJr }, { onConflict: "account_id" });
+    .upsert({ account_id: accountId, recipient_emails: edited ? [...chosen, ...picked.cc!] : chosen, send_copy_to_self: picked.copySelf, send_to_jr: picked.copyJr }, { onConflict: "account_id" });
   const problem = log.error ?? marked.error ?? saved.error;
   return problem ? `${propertyName}: the email was sent, but recording it failed: ${problem.message}` : null;
 }
@@ -152,14 +154,14 @@ export async function sendOne(fd: FormData) {
   const { supabase, user } = await requireAdmin();
   const accountId = String(fd.get("account_id") ?? "");
   const service = String(fd.get("service") ?? "");
-  const extra = String(fd.get("extra") ?? "").split(/[,;\s]+/).filter(Boolean);
-  const bad = extra.find((e) => !EMAIL.test(e));
-  if (bad) back("error", `"${bad}" does not look like an email address.`, service);
+  const lines = chosenRecipients(fd, []);
+  if ("error" in lines) back("error", lines.error, service);
+  const { to: toLine, cc: ccLine } = lines as { to: string[]; cc: string[] };
   const problem = await sendForAccount(
     supabase,
     user.email ?? "",
     accountId,
-    { to: [...fd.getAll("to").map(String), ...extra], copySelf: fd.get("copy_self") === "on", copyJr: fd.get("copy_jr") === "on" },
+    { to: toLine, cc: ccLine, copySelf: fd.get("copy_self") === "on", copyJr: fd.get("copy_jr") === "on" },
     service,
     { subject: String(fd.get("subject") ?? ""), text: String(fd.get("body") ?? "") },
     String(fd.get("copy_rule") ?? "") || null,
@@ -214,10 +216,11 @@ export async function sendReminder(fd: FormData) {
   if (error) done("error", error.message);
   if (!["sent", "partially_paid"].includes(invoice!.status)) done("error", "A reminder can only go out for an invoice that has been sent and is not paid.");
   const account = invoice!.account as unknown as { property: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
-  const contacts = account.contacts.filter((c) => c.is_active);
-  const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
+  const lines = chosenRecipients(fd, account.contacts);
+  if ("error" in lines) done("error", lines.error);
+  const { to, cc: ccLine } = lines as { to: string[]; cc: string[] };
   const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle();
-  const { cc, bcc } = copiesFor(settings?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
+  const { cc, bcc } = copiesFor(settings?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, ccLine);
   if (to.length === 0) done("error", `${account.property.name} has no one in the To line. Add a contact first.`);
 
   const prepared = await reminderAttachments(supabase, invoice!.account_id, [invoiceId], fd.get("balance_checked") === "yes");
@@ -338,10 +341,11 @@ export async function sendOverdueNotice(fd: FormData) {
   ]);
   if (account.error) done("error", account.error.message);
   const acct = account.data as unknown as { property: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
-  const contacts = acct.contacts.filter((c) => c.is_active);
-  const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
+  const lines = chosenRecipients(fd, acct.contacts);
+  if ("error" in lines) done("error", lines.error);
+  const { to, cc: ccLine } = lines as { to: string[]; cc: string[] };
   if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
-  const { cc, bcc } = copiesFor(settings.data?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, ccLine);
 
   const sent = await sendEmail({ from: settings.data?.email_sender ?? "Kaizen Waste <no-reply@msg.kaizen-waste.com>", to, cc, bcc, replyTo: settings.data?.email_reply_to ?? user.email ?? null, subject, text, attachments });
   if ("error" in sent) done("error", `${acct.property.name}: ${sent.error}`);
@@ -436,10 +440,11 @@ export async function sendStatement(fd: FormData) {
   ]);
   if (account.error) done("error", account.error.message);
   const acct = account.data as unknown as { property: { name: string }; contacts: { email: string; is_active: boolean; delivery: string }[] };
-  const contacts = acct.contacts.filter((c) => c.is_active);
-  const to = contacts.filter((c) => c.delivery !== "cc").map((c) => c.email.toLowerCase());
+  const lines = chosenRecipients(fd, acct.contacts);
+  if ("error" in lines) done("error", lines.error);
+  const { to, cc: ccLine } = lines as { to: string[]; cc: string[] };
   if (to.length === 0) done("error", `${acct.property.name} has no one in the To line. Add a contact first.`);
-  const { cc, bcc } = copiesFor(settings.data?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, contacts.filter((c) => c.delivery === "cc").map((c) => c.email));
+  const { cc, bcc } = copiesFor(settings.data?.email_rules, String(fd.get("copy_rule") ?? "") || null, to, ccLine);
 
   const open = await loadOpenInvoices(supabase, accountId);
   if ("error" in open) done("error", `Nothing was sent. ${open.error}`);
