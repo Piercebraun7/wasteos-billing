@@ -43,7 +43,7 @@ export async function statementCopy(supabase: SupabaseClient, accountId: string,
       date: today, invoices,
       company: {
         name: settings.data?.company_name ?? "Kaizen Waste, LLC",
-        remittanceAddress: settings.data?.remittance_address ?? "441 S 48th St, Tempe, AZ 85281",
+        remittanceAddress: settings.data?.remittance_address ?? "441 S 48th St, Ste. 101, Tempe, AZ 85281",
         notice: settings.data?.remittance_notice?.trim() || null,
         phone: settings.data?.company_phone ?? null, email: settings.data?.company_email ?? null,
       },
