@@ -693,3 +693,54 @@ export async function addResidentRefund(fd: FormData) {
   }
   back(accountId, "saved", "Refund saved. It will come off the next monthly invoice.", tabOf(fd));
 }
+
+// ---------------------------------------------------------------------------
+// Property management companies: which company each property is billed to.
+// ---------------------------------------------------------------------------
+
+/** Moves one property to another company, chosen from the list or typed as a new name. */
+export async function movePropertyToClient(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const accountId = text(fd, "account_id");
+  const newName = text(fd, "new_customer_name");
+  const chosen = text(fd, "to_customer_id");
+  if (!newName && !chosen) back(accountId, "error", "Choose a property management company, or type a new name.", tabOf(fd));
+  const { error } = await supabase.rpc("move_property_to_client", {
+    p_account_id: accountId,
+    p_customer_id: newName ? null : chosen,
+    p_customer_name: newName || null,
+  });
+  if (error) back(accountId, "error", `The property was not moved: ${error.message}`, tabOf(fd));
+  revalidatePath("/accounts/managers");
+  back(accountId, "saved", "Property moved. Check the Contacts tab: the invoice contacts did not change.", tabOf(fd));
+}
+
+/** Saves every changed row of the Property managers page in one go. */
+export async function saveManagers(fd: FormData) {
+  const { supabase } = await requireAdmin();
+  const done = (kind: "saved" | "error", message: string): never => {
+    revalidatePath("/accounts");
+    revalidatePath("/accounts/managers");
+    redirect(`/accounts/managers?${kind}=${encodeURIComponent(message)}`);
+  };
+  const newName = text(fd, "new_customer_name");
+  if (newName) {
+    const existing = await supabase.from("customers").select("id").ilike("name", newName).limit(1);
+    if (existing.error) done("error", existing.error.message);
+    if ((existing.data ?? []).length > 0) done("error", `${newName} is already in the list.`);
+    const added = await supabase.from("customers").insert({ name: newName });
+    if (added.error) done("error", `The company was not added: ${added.error.message}`);
+    done("saved", `${newName} added. Choose it for a property below, then save.`);
+  }
+  let moved = 0;
+  for (const [key, value] of fd.entries()) {
+    if (!key.startsWith("client_")) continue;
+    const accountId = key.slice("client_".length);
+    const to = String(value);
+    if (!to || to === text(fd, `was_${accountId}`)) continue;
+    const { error } = await supabase.rpc("move_property_to_client", { p_account_id: accountId, p_customer_id: to, p_customer_name: null });
+    if (error) done("error", `Stopped after moving ${moved}: ${error.message}`);
+    moved += 1;
+  }
+  done("saved", moved === 0 ? "Nothing was changed." : `${moved} ${moved === 1 ? "property" : "properties"} moved. Their invoice contacts did not change: check the Contacts tab.`);
+}

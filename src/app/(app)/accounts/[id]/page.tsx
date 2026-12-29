@@ -23,6 +23,7 @@ import {
   removePhase,
   saveContact,
   savePhase,
+  movePropertyToClient,
   updateBillTo,
   updateContract,
   updateProperty,
@@ -106,7 +107,8 @@ export default async function AccountPage({
   const tab = TABS.some(([key]) => key === wantedTab) ? wantedTab! : "overview";
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
-  const [recurringRes, templates, invoicesRes, eventsRes, { data, error }, overview] = await Promise.all([
+  const [companiesRes, recurringRes, templates, invoicesRes, eventsRes, { data, error }, overview] = await Promise.all([
+    supabase.from("customers").select("id, name").order("name"),
     supabase.from("recurring_invoices").select("*").eq("account_id", id).order("created_at"),
     supabase.from("late_fee_templates").select("id, name").not("confirmed_at", "is", null).order("name"),
     supabase.from("invoices").select("id, invoice_number, service_month, due_date, status, total_cents").eq("account_id", id).order("service_month", { ascending: false }),
@@ -390,6 +392,26 @@ export default async function AccountPage({
           </label>
           <div className="sm:col-span-2">
             <SubmitButton className={primaryButton}>Save client details</SubmitButton>
+          </div>
+        </form>
+        <form action={movePropertyToClient} className="mt-6 grid gap-4 border-t border-line pt-6 sm:grid-cols-2">
+          {hidden}
+          <p className="text-sm text-slate-600 sm:col-span-2">
+            Wrong property manager? Move this property to a different company. Its balance, invoices and contacts stay with it.
+          </p>
+          <Field label="Move to">
+            <select name="to_customer_id" defaultValue="" className={inputClass}>
+              <option value="">Choose a company</option>
+              {(companiesRes.data ?? []).filter((c) => c.id !== customer.id).map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Or a new company" hint="Type a name only if the company is not in the list.">
+            <input name="new_customer_name" className={inputClass} />
+          </Field>
+          <div className="sm:col-span-2">
+            <SubmitButton className={secondaryButton}>Move property</SubmitButton>
           </div>
         </form>
       </Card>

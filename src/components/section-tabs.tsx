@@ -55,12 +55,13 @@ export async function InvoiceTabs({ supabase, current }: { supabase: SupabaseCli
 }
 
 /** Properties: the list, the schedule of billing, and who gets the invoices. */
-export function PropertyTabs({ current }: { current: "list" | "schedule" | "contacts" | "increases" }) {
+export function PropertyTabs({ current }: { current: "list" | "managers" | "schedule" | "contacts" | "increases" }) {
   return (
     <Tabs
       current={current}
       tabs={[
         { key: "list", href: "/accounts", label: "List" },
+        { key: "managers", href: "/accounts/managers", label: "Property managers" },
         { key: "schedule", href: "/schedule", label: "Schedule of billing" },
         { key: "contacts", href: "/contacts", label: "Contacts" },
         { key: "increases", href: "/increases", label: "Rate increases" },
