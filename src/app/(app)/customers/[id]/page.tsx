@@ -4,8 +4,10 @@ import { loadOpenInvoices } from "@/lib/billing/open-invoices";
 import { readRules } from "@/lib/email/copies";
 import { statementEmail } from "@/lib/email/statement-email";
 import { StatementForm } from "./statement-form";
+import { addAccountCredit } from "./actions";
+import { SubmitButton } from "@/components/submit-button";
 import { notFound } from "next/navigation";
-import { Card, Empty, Eyebrow, Notice, primaryButton, secondaryButton, Stat } from "@/components/ui";
+import { Card, Empty, Eyebrow, Field, inputClass, Notice, primaryButton, secondaryButton, Stat } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { loadActivity, monthlyCents, type AccountContract } from "@/lib/billing/account-data";
 import { accountStats } from "@/lib/billing/account-stats";
@@ -89,6 +91,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/invoices/new?account=${account.id}`} className={primaryButton}>Create invoice</Link>
+          <a href="#credit" className={secondaryButton}>Add a credit</a>
           <Link href={`/schedule/${account.id}`} className={secondaryButton}>Change billing or rate</Link>
           <Link href={`/accounts/${account.id}`} className={secondaryButton}>Rates and contacts</Link>
           <Link href={`/accounts/${account.id}/preview`} className={secondaryButton}>What the customer sees</Link>
@@ -147,6 +150,32 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
             </ul>
           )}
           <Link href={`/accounts/${account.id}?tab=contacts`} className="mt-3 inline-block text-sm font-medium text-ink underline underline-offset-4">Change contacts</Link>
+        </Card>
+      </div>
+
+      <div id="credit" className="scroll-mt-6">
+        <Card title="Add a credit" description="Takes money off what this property owes. The invoices themselves are never edited: the credit is recorded beside them with your reason.">
+          <form action={addAccountCredit} className="grid gap-4 sm:grid-cols-6">
+            <input type="hidden" name="account_id" value={account.id} />
+            <Field label="Amount" className="sm:col-span-2">
+              <input name="amount" required inputMode="decimal" placeholder="50.00" className={inputClass} />
+            </Field>
+            <Field label="Take it off" className="sm:col-span-4" hint={openInvoices.length === 0 ? "Nothing is open on a sent invoice, so the credit waits for the next monthly invoice." : `Open on sent invoices right now: ${formatCents(openTotal)}.`}>
+              <select name="apply_to" defaultValue={openInvoices.length === 0 ? "next" : "open"} className={inputClass}>
+                {openInvoices.length > 0 && <option value="open">Open invoices, oldest first</option>}
+                {openInvoices.map((i) => (
+                  <option key={i.id} value={i.id}>Invoice {i.invoice_number} only ({formatCents(i.openCents)} open)</option>
+                ))}
+                <option value="next">The next monthly invoice</option>
+              </select>
+            </Field>
+            <Field label="Reason" className="sm:col-span-6" hint="Required. The customer sees this wording on their invoice or statement.">
+              <input name="reason" required maxLength={200} placeholder="For example: missed service on December 12" className={inputClass} />
+            </Field>
+            <div className="sm:col-span-6">
+              <SubmitButton className={primaryButton}>Add credit</SubmitButton>
+            </div>
+          </form>
         </Card>
       </div>
 

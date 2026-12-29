@@ -40,3 +40,47 @@ describe("moving a property to another property management company", () => {
     await expect(as(db, admin, (d) => d.query(`select public.move_property_to_client($1, null, ' ')`, [account]))).rejects.toThrow(/Choose a property management company/);
   });
 });
+
+describe("a credit on a property's account", () => {
+  let acct: string;
+  const open = async (n: number) =>
+    Number((await db.query<{ o: string }>(
+      `select i.total_cents - coalesce((select sum(amount_cents) from public.credit_memos where invoice_id = i.id), 0) as o from public.invoices i where i.invoice_number = $1`, [n])).rows[0].o);
+
+  beforeAll(async () => {
+    acct = account;
+    const cols = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'invoices' and is_nullable = 'NO' and column_default is null`);
+    // Two sent invoices: 9001 due first ($100.00), 9002 due later ($200.00).
+    const base: Record<string, string> = { account_id: `'${acct}'`, status: `'sent'`, invoice_date: `date '2026-11-01'`, origin: `'quickbooks_import'`, service_month: `date '2026-10-01'`, kind: `'scheduled'`, service_category: `'valet'` };
+    for (const [n, due, total] of [[9001, "2026-12-01", 10000], [9002, "2026-12-15", 20000]] as const) {
+      const row: Record<string, string> = { ...base, invoice_number: String(n), due_date: `date '${due}'`, subtotal_cents: String(total), total_cents: String(total) };
+      const need = cols.rows.map((c) => c.column_name).filter((c) => !(c in row));
+      expect(need).toEqual([]);
+      await db.exec(`insert into public.invoices (${Object.keys(row).join(", ")}) values (${Object.values(row).join(", ")})`);
+    }
+  });
+
+  it("comes off the oldest invoice first and posts to the ledger", async () => {
+    const n = await as(db, admin, (d) => d.query<{ n: number }>(`select public.issue_account_credit($1, 15000, 'Missed service') as n`, [acct]), { commit: true });
+    expect(n.rows[0].n).toBe(2);
+    expect(await open(9001)).toBe(0);
+    expect(await open(9002)).toBe(15000);
+    const ledger = await db.query<{ s: string }>(`select sum(amount_cents) as s from public.ledger_entries where account_id = $1 and entry_type = 'credit'`, [acct]);
+    expect(Number(ledger.rows[0].s)).toBe(-15000);
+    const status = await db.query<{ status: string }>(`select status from public.invoices where invoice_number in (9001, 9002) order by invoice_number`);
+    expect(status.rows.map((r) => r.status)).toEqual(["paid", "partially_paid"]);
+  });
+
+  it("refuses a credit larger than what is open, and applies none of it", async () => {
+    await expect(as(db, admin, (d) => d.query(`select public.issue_account_credit($1, 15001, 'Too much')`, [acct]))).rejects.toThrow(/\$150\.00 open/);
+    expect(await open(9002)).toBe(15000);
+  });
+
+  it("is refused for anyone who is not a billing admin", async () => {
+    await expect(as(db, stranger, (d) => d.query(`select public.issue_account_credit($1, 100, 'x')`, [acct]))).rejects.toThrow();
+  });
+
+  it("can be held for the next invoice as a negative amount", async () => {
+    await as(db, admin, (d) => d.query(`insert into public.billable_events (account_id, event_date, event_type, quantity, rate_cents, description, status) values ($1, '2026-12-28', 'account_credit', 1, -5000, 'Goodwill', 'approved')`, [acct]));
+  });
+});

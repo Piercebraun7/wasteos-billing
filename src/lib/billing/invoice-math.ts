@@ -143,7 +143,11 @@ const EVENT_NAME: Record<string, string> = {
   as_needed: "As-needed job",
   other: "Other work",
   resident_refund: "Resident refund",
+  account_credit: "Credit",
 };
+
+/** Credits held against a property: they wait for the next monthly invoice, whatever month they were entered in. */
+export const CARRIED_CREDITS = ["resident_refund", "account_credit"];
 
 /** The rate for an event: its own price if it has one, then an exact window match on the contract, then the contract rate with no window. */
 export function rateFor(event: BillableEvent, rates: EventRate[]): number | null {

@@ -7,6 +7,7 @@ import {
   applyTax,
   eventLines,
   invoiceDates,
+  CARRIED_CREDITS,
   mayInvoice,
   rateFor,
   recurringLines,
@@ -46,7 +47,7 @@ const isEventBased = (model: string) => model === "per_event" || model === "as_n
 /** The service that bills a piece of logged work: a per-job service with a rate first, then any service with a rate. */
 function ownerOf(event: BillableEvent, contracts: ContractRow[]): ContractRow | undefined {
   // A resident refund comes off the monthly service invoice, never a bulk one.
-  if (event.event_type === "resident_refund") return contracts.find((c) => !isEventBased(c.billing_model)) ?? contracts[0];
+  if (CARRIED_CREDITS.includes(event.event_type)) return contracts.find((c) => !isEventBased(c.billing_model)) ?? contracts[0];
   return (
     contracts.find((c) => isEventBased(c.billing_model) && rateFor(event, c.event_rates) !== null) ??
     contracts.find((c) => rateFor(event, c.event_rates) !== null)
@@ -70,7 +71,7 @@ export async function generateDrafts(supabase: SupabaseClient, serviceMonth: ISO
       .eq("status", "active"),
     supabase.from("invoices").select("account_id, service_category").eq("service_month", first).eq("origin", "app").eq("kind", "scheduled").neq("status", "void"),
     // This month's logged work, plus any resident refund from an earlier month that has not been billed yet.
-    supabase.from("billable_events").select("*").eq("status", "approved").lte("event_date", last).or(`event_date.gte.${first},event_type.eq.resident_refund`),
+    supabase.from("billable_events").select("*").eq("status", "approved").lte("event_date", last).or(`event_date.gte.${first},event_type.in.(${CARRIED_CREDITS.join(",")})`),
   ]);
   if (accounts.error) throw new Error(accounts.error.message);
   if (existing.error) throw new Error(existing.error.message);
@@ -142,7 +143,7 @@ export async function generateDrafts(supabase: SupabaseClient, serviceMonth: ISO
       // An annual increase is billed only once it has been confirmed.
       const recurring = recurringLines({ model: contract.billing_model, phases: billingPhases(contract, last), serviceMonth: first, contractStart: contract.start_date });
       const mine = accountEvents.filter((e) => owner.get(e.id) === contract.id);
-      const perEvent = eventLines({ events: mine, rates: contract.event_rates, serviceMonth: first, carryForward: ["resident_refund"] });
+      const perEvent = eventLines({ events: mine, rates: contract.event_rates, serviceMonth: first, carryForward: CARRIED_CREDITS });
       const charges = [...recurring, ...perEvent.lines];
       const owed = charges.reduce((sum, l) => sum + l.amount_cents, 0);
       if (charges.length === 0 || owed === 0) continue; // Nothing owed this month (for example a free month).

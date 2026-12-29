@@ -556,7 +556,7 @@ export default async function AccountPage({
                 {hidden}
                 <input type="hidden" name="contract_id" value={contract.id} />
                 <select name="event_type" aria-label="Type of work" className={inputClass}>
-                  {Object.entries(EVENT_TYPES).map(([value, label]) => (
+                  {Object.entries(EVENT_TYPES).filter(([value]) => value !== "account_credit").map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
                 </select>
@@ -692,7 +692,7 @@ export default async function AccountPage({
                 {hidden}
                 <input name="event_date" type="date" aria-label="Date of work" className={inputClass} />
                 <select name="event_type" aria-label="Type of work" className={inputClass}>
-                  {Object.entries(EVENT_TYPES).map(([value, label]) => (
+                  {Object.entries(EVENT_TYPES).filter(([value]) => value !== "account_credit").map(([value, label]) => (
                     <option key={value} value={value}>{label}</option>
                   ))}
                 </select>
