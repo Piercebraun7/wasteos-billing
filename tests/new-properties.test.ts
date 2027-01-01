@@ -94,3 +94,10 @@ describe("The Storey's terms", () => {
     expect(dec.total_cents).toBe(249995);
   });
 });
+
+describe("Sales tax", () => {
+  it("is switched off on every contract", async () => {
+    const r = await db.query<{ n: number }>(`select count(*)::int as n from public.contracts where tax_enabled or tax_rate_bps <> 0`);
+    expect(r.rows[0].n).toBe(0);
+  });
+});
