@@ -15,7 +15,7 @@ export async function buildInvoiceDocument(supabase: SupabaseClient, invoiceId: 
     .select(
       `*, lines:invoice_lines!invoice_lines_invoice_id_fkey(*, item:service_items(name)),
        account:billing_accounts(id, customer_reference, invoice_template_id, property:properties(*), customer:customers(name, is_ach_payer),
-         contracts(status, net_days, created_at, billing_model, service_category, start_date, end_date, escalation_bps, phases:contract_phases(*), increases:rate_increases(*), late_fee_template:late_fee_templates(*)))`,
+         contracts(status, net_days, created_at, billing_model, service_category, start_date, end_date, escalation_basis, escalation_bps, phases:contract_phases(*), increases:rate_increases(*), late_fee_template:late_fee_templates(*)))`,
     )
     .eq("id", invoiceId)
     .maybeSingle();

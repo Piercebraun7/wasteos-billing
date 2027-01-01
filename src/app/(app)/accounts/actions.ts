@@ -290,6 +290,7 @@ export async function updateContract(fd: FormData) {
       notion_url: c.notion_url || null,
       escalation_bps: Number(c.escalation_bps),
       rate_notice_days: Number(c.rate_notice_days),
+      ...(fd.has("escalation_basis") ? { escalation_basis: text(fd, "escalation_basis") === "calendar_year" ? "calendar_year" : "anniversary" } : {}),
     })
     .eq("id", text(fd, "contract_id"));
   if (error) back(accountId, "error", error.message, tabOf(fd));

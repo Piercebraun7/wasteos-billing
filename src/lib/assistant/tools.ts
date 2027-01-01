@@ -16,7 +16,7 @@ type Account = {
   property: { name: string; unit_count: number | null }; customer: { name: string };
   contracts: (AccountContract & { net_days?: number })[]; contacts: { name: string; email: string; delivery: string; is_active: boolean }[];
 };
-const ACCOUNT_COLUMNS = "id, status, go_live_service_month, property:properties(name, unit_count), customer:customers(name), contacts:billing_contacts(name, email, delivery, is_active), contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_bps, net_days, phases:contract_phases(*), increases:rate_increases(*))";
+const ACCOUNT_COLUMNS = "id, status, go_live_service_month, property:properties(name, unit_count), customer:customers(name), contacts:billing_contacts(name, email, delivery, is_active), contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_basis, escalation_bps, net_days, phases:contract_phases(*), increases:rate_increases(*))";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const json = (value: unknown) => JSON.stringify(value);
 

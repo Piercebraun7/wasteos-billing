@@ -17,7 +17,7 @@ export default async function AccountsListPage() {
   const [accountsRes, activity] = await Promise.all([
     supabase
       .from("billing_accounts")
-      .select("id, property:properties(name), customer:customers(name), contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_bps, phases:contract_phases(*), increases:rate_increases(*))")
+      .select("id, property:properties(name), customer:customers(name), contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_basis, escalation_bps, phases:contract_phases(*), increases:rate_increases(*))")
       .eq("status", "active"),
     loadActivity(supabase),
   ]);

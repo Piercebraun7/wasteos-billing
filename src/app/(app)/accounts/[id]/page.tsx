@@ -52,6 +52,7 @@ type Contract = {
   notion_url: string | null;
   created_at: string;
   late_fee_template_id: string | null;
+  escalation_basis: string | null;
   escalation_bps: number | null;
   rate_notice_days: number | null;
   service_category: string | null;
@@ -452,8 +453,14 @@ export default async function AccountPage({
               <Field label="Rebate percent" hint="0 if none.">
                 <input name="rebate_percent" inputMode="decimal" defaultValue={bpsToInput(contract.rebate_bps)} className={inputClass} />
               </Field>
-              <Field label="Annual increase percent" hint="Applied from month 13, once confirmed under Rate increases.">
+              <Field label="Annual increase percent" hint="Billed only once confirmed under Rate increases.">
                 <input name="escalation_percent" inputMode="decimal" defaultValue={bpsToInput(contract.escalation_bps ?? 300)} className={inputClass} />
+              </Field>
+              <Field label="When the annual increase lands" hint="From the signed contract.">
+                <select name="escalation_basis" defaultValue={contract.escalation_basis ?? "anniversary"} className={inputClass}>
+                  <option value="anniversary">Each year in the month service started</option>
+                  <option value="calendar_year">Each January 1</option>
+                </select>
               </Field>
               <Field label="Notice days for a rate change" hint="From the signed contract.">
                 <input name="rate_notice_days" inputMode="numeric" defaultValue={contract.rate_notice_days ?? 90} className={inputClass} />

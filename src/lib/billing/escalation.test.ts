@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billingPhases, escalatePhases, increaseDate, increasesThrough, plannedPhases, raise, increaseHistory, isAnniversary } from "./escalation";
+import { anchorOf, billingPhases, escalatePhases, increaseDate, increasesThrough, plannedPhases, raise, increaseHistory, isAnniversary } from "./escalation";
 import { recurringLines, type Phase } from "./invoice-math";
 
 const valet = (id: string, start: string, units: number, rate: number, label = "Full rate"): Phase => ({
@@ -39,12 +39,14 @@ describe("the rate after an increase", () => {
     expect(raise(0, 300)).toBe(0);
   });
 
-  it("raises the per-unit rate from month 13 and compounds each year", () => {
+  it("raises the whole monthly fee by exactly the percent, and compounds each year", () => {
     const phases = escalatePhases([valet("p", "2025-02-09", 149, 1250)], [{ effective: "2026-02-01", bps: 300 }, { effective: "2027-02-01", bps: 300 }]);
-    expect(phases.map((p) => [p.effective_start, p.rate_per_unit_cents])).toEqual([["2025-02-09", 1250], ["2026-02-01", 1288], ["2027-02-01", 1327]]);
+    // $1,862.50 plus 3% is $1,918.38. Billing 149 units at $12.88 would be $1,919.12, more than 3%.
+    expect(phases.map((p) => [p.effective_start, p.rate_per_unit_cents, p.flat_amount_cents])).toEqual([["2025-02-09", 1250, null], ["2026-02-01", null, 191838], ["2027-02-01", null, 197593]]);
     expect(amount(phases, "2026-01-01")).toBe(149 * 1250);
-    expect(amount(phases, "2026-02-01")).toBe(149 * 1288);
-    expect(amount(phases, "2027-02-01")).toBe(149 * 1327);
+    expect(amount(phases, "2026-02-01")).toBe(191838);
+    expect(amount(phases, "2027-02-01")).toBe(197593);
+    expect(recurringLines({ model: "per_unit_valet", phases, serviceMonth: "2026-02-01" })[0].description).toBe("Valet service, $1,918.38 per month");
     expect(phases.every((p) => p.id === "p")).toBe(true);
   });
 
@@ -60,8 +62,8 @@ describe("the rate after an increase", () => {
       [valet("free", "2026-01-10", 240, 0, "Free months"), valet("a", "2026-04-01", 100, 1250, "Lease-up"), valet("b", "2027-03-01", 240, 1250)],
       [{ effective: "2027-01-01", bps: 300 }],
     );
-    expect(phases.map((p) => [p.id, p.effective_start, p.rate_per_unit_cents])).toEqual([
-      ["free", "2026-01-10", 0], ["a", "2026-04-01", 1250], ["a", "2027-01-01", 1288], ["b", "2027-03-01", 1288],
+    expect(phases.map((p) => [p.id, p.effective_start, p.rate_per_unit_cents, p.flat_amount_cents])).toEqual([
+      ["free", "2026-01-10", 0, null], ["a", "2026-04-01", 1250, null], ["a", "2027-01-01", null, 128750], ["b", "2027-03-01", null, 309000],
     ]);
   });
 
@@ -75,13 +77,13 @@ describe("billing waits for confirmation", () => {
   const contract = { start_date: "2025-02-09", escalation_bps: 300, phases: [valet("p", "2025-02-09", 149, 1250)] };
 
   it("a planned increase shows on the schedule but is not billed", () => {
-    expect(amount(plannedPhases({ ...contract, increases: [] }, "2026-12-31", "2025-11-12"), "2026-02-01")).toBe(149 * 1288);
+    expect(amount(plannedPhases({ ...contract, increases: [] }, "2026-12-31", "2025-11-12"), "2026-02-01")).toBe(191838);
     expect(amount(billingPhases({ ...contract, increases: [] }, "2026-12-31"), "2026-02-01")).toBe(149 * 1250);
   });
 
   it("a confirmed increase is billed, at the confirmed percent", () => {
     const increases = [{ effective_month: "2026-02-01", percent_bps: 200, status: "confirmed" as const }];
-    expect(amount(billingPhases({ ...contract, increases }, "2026-12-31"), "2026-02-01")).toBe(149 * 1275);
+    expect(amount(billingPhases({ ...contract, increases }, "2026-12-31"), "2026-02-01")).toBe(189975);
     expect(amount(billingPhases({ ...contract, increases }, "2026-12-31"), "2026-01-01")).toBe(149 * 1250);
   });
 
@@ -95,7 +97,7 @@ describe("billing waits for confirmation", () => {
     // while next year's increase is still shown as planned.
     const phases = plannedPhases({ ...contract, increases: [] }, "2027-12-31", "2026-11-12");
     expect(amount(phases, "2026-11-01")).toBe(149 * 1250);
-    expect(amount(phases, "2027-02-01")).toBe(149 * 1288);
+    expect(amount(phases, "2027-02-01")).toBe(191838);
   });
 });
 
@@ -114,8 +116,8 @@ describe("increases enacted by hand, and billing changes", () => {
   it("numbers each increase and shows what it did to the price", () => {
     const h = increaseHistory({ start_date: "2025-03-14", phases: [phase], increases: [offCycle, yearly, { effective_month: "2027-03-01", percent_bps: 300, status: "skipped" }] });
     expect(h.map((x) => [x.number, x.effective, x.rateBeforeCents, x.rateAfterCents, x.monthlyBeforeCents, x.monthlyAfterCents])).toEqual([
-      [1, "2026-03-01", 1250, 1288, 125000, 128800],
-      [2, "2026-07-01", 1288, 1314, 128800, 131400],
+      [1, "2026-03-01", 1250, null, 125000, 128750],
+      [2, "2026-07-01", null, null, 128750, 131325],
     ]);
     expect(h[0].anniversary).toBe(true);
     expect(h[1].anniversary).toBe(false);
@@ -123,8 +125,8 @@ describe("increases enacted by hand, and billing changes", () => {
   it("taking an increase away puts the price back", () => {
     const withBoth = billingPhases({ start_date: "2025-03-14", phases: [phase], increases: [yearly, offCycle] }, "2026-12-31").at(-1)!;
     const without = billingPhases({ start_date: "2025-03-14", phases: [phase], increases: [yearly] }, "2026-12-31").at(-1)!;
-    expect(withBoth.rate_per_unit_cents).toBe(1314);
-    expect(without.rate_per_unit_cents).toBe(1288);
+    expect(withBoth.flat_amount_cents).toBe(131325);
+    expect(without.flat_amount_cents).toBe(128750);
   });
   it("bills a billing change at exactly the amount typed, then raises it with later increases only", () => {
     const change = { id: "p2", label: "Changed", effective_start: "2026-09-01", billable_units: 120, rate_per_unit_cents: 1300, flat_amount_cents: null, includes_increases: true };
@@ -132,7 +134,35 @@ describe("increases enacted by hand, and billing changes", () => {
     const phases = billingPhases({ start_date: "2025-03-14", phases: [phase, change], increases: [yearly, offCycle, later] }, "2027-12-31");
     const at = (d: string) => phases.filter((p) => p.effective_start <= d).at(-1)!;
     expect([at("2026-09-01").billable_units, at("2026-09-01").rate_per_unit_cents]).toEqual([120, 1300]);
-    expect(at("2027-03-01").rate_per_unit_cents).toBe(1339);
-    expect(at("2026-08-01").rate_per_unit_cents).toBe(1314);
+    expect(at("2027-03-01").flat_amount_cents).toBe(160680);
+    expect(at("2026-08-01").flat_amount_cents).toBe(131325);
+  });
+});
+
+describe("contracts whose increase lands on January 1", () => {
+  it("counts from the January 1 before the first increase", () => {
+    expect(anchorOf({ start_date: "2025-07-20", escalation_basis: "calendar_year" })).toBe("2026-01-01"); // first increase January 1, 2027
+    expect(anchorOf({ start_date: "2024-01-11", escalation_basis: "calendar_year" })).toBe("2024-01-01"); // a January start: first increase January 1, 2025
+    expect(anchorOf({ start_date: "2025-07-20", escalation_basis: "anniversary" })).toBe("2025-07-20");
+    expect(anchorOf({ start_date: "2025-07-20" })).toBe("2025-07-20");
+    expect(anchorOf({ start_date: null, escalation_basis: "calendar_year" })).toBe(null);
+  });
+
+  it("plans every January 1, the first at least 12 months after the start month", () => {
+    const start = anchorOf({ start_date: "2025-08-15", escalation_basis: "calendar_year" });
+    const list = increasesThrough({ start, standardBps: 300, decisions: [], through: "2029-06-01" });
+    expect(list.map((i) => i.effective)).toEqual(["2027-01-01", "2028-01-01", "2029-01-01"]);
+    expect(isAnniversary(start, "2027-01-01")).toBe(true);
+    expect(isAnniversary(start, "2026-08-01")).toBe(false);
+  });
+
+  it("bills December at the old fee and January at exactly 3% more", () => {
+    const contract = {
+      start_date: "2025-07-20", escalation_basis: "calendar_year", escalation_bps: 300, phases: [valet("p", "2025-07-20", 286, 1250)],
+      increases: [{ effective_month: "2027-01-01", percent_bps: 300, status: "confirmed" as const }],
+    };
+    expect(amount(billingPhases(contract, "2026-12-31"), "2026-12-01")).toBe(357500);
+    expect(amount(billingPhases(contract, "2027-01-31"), "2027-01-01")).toBe(368225);
+    expect(increaseHistory(contract)[0].anniversary).toBe(true);
   });
 });

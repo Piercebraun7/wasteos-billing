@@ -6,7 +6,7 @@ import { extractText, getDocumentProxy } from "unpdf";
 import { requireAdmin } from "@/lib/auth";
 import { parseContractText, type ScrapedTerms } from "@/lib/contracts/parse";
 import { flatPhase, rampPhases, termEnd, type Alignment } from "@/lib/contracts/ramp";
-import { isAnniversary } from "@/lib/billing/escalation";
+import { anchorOf, isAnniversary } from "@/lib/billing/escalation";
 import { parseDollarsToCents, parsePercentToBps } from "@/lib/money";
 
 const text = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -191,10 +191,10 @@ export async function removeIncrease(fd: FormData) {
   const { supabase } = await requireAdmin();
   const accountId = text(fd, "account_id");
   const key = { contract_id: text(fd, "contract_id"), effective_month: text(fd, "effective_month") };
-  const { data: contract } = await supabase.from("contracts").select("account_id, start_date").eq("id", key.contract_id).single();
+  const { data: contract } = await supabase.from("contracts").select("account_id, start_date, escalation_basis").eq("id", key.contract_id).single();
   if (!contract || contract.account_id !== accountId) back(accountId, "error", "That contract does not belong to this property.");
   // A yearly increase is marked skipped, so it is not planned again. Any other is simply removed.
-  const yearly = isAnniversary(contract!.start_date as string | null, key.effective_month);
+  const yearly = isAnniversary(anchorOf(contract!), key.effective_month);
   const { error } = yearly
     ? await supabase.from("rate_increases").update({ status: "skipped", notice_sent_at: null }).match(key)
     : await supabase.from("rate_increases").delete().match(key);
@@ -216,7 +216,7 @@ export async function moveIncrease(fd: FormData) {
   const to = `${text(fd, "month")}-01`;
   if (to === from) back(accountId, "saved", "No change: it already starts that month.");
 
-  const { data: contract } = await supabase.from("contracts").select("account_id, start_date").eq("id", contractId).single();
+  const { data: contract } = await supabase.from("contracts").select("account_id, start_date, escalation_basis").eq("id", contractId).single();
   if (!contract || contract.account_id !== accountId) back(accountId, "error", "That contract does not belong to this property.");
   const start = contract!.start_date as string | null;
   if (start && to <= start.slice(0, 8) + "01") back(accountId, "error", "An increase has to start after the month service started.");
@@ -235,7 +235,7 @@ export async function moveIncrease(fd: FormData) {
   const moved = await supabase.from("rate_increases").update({ effective_month: to }).eq("id", moving!.id);
   if (moved.error) back(accountId, "error", moved.error.message);
   // Moving a yearly increase off its anniversary leaves that year decided, so it is not planned a second time.
-  if (isAnniversary(start, from)) {
+  if (isAnniversary(anchorOf(contract!), from)) {
     const held = await supabase.from("rate_increases").insert({ contract_id: contractId, effective_month: from, percent_bps: 0, status: "skipped", notice_note: `Moved to ${monthName(to)}` });
     if (held.error) back(accountId, "error", `The increase now starts ${monthName(to)}, but the original month could not be marked as handled: ${held.error.message}`);
   }

@@ -41,7 +41,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
   const [accountRes, activity, feeLines] = await Promise.all([
     supabase
       .from("billing_accounts")
-      .select("id, status, property:properties(name, address_line1, city, state, unit_count), customer:customers(name), contacts:billing_contacts(name, email, delivery, is_active), contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_bps, phases:contract_phases(*), increases:rate_increases(*))")
+      .select("id, status, property:properties(name, address_line1, city, state, unit_count), customer:customers(name), contacts:billing_contacts(name, email, delivery, is_active), contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_basis, escalation_bps, phases:contract_phases(*), increases:rate_increases(*))")
       .eq("id", id)
       .maybeSingle(),
     loadActivity(supabase, id),

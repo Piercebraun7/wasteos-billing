@@ -61,14 +61,7 @@ export async function decideIncrease(fd: FormData) {
     const { data: settings } = await supabase.from("app_settings").select("email_sender, email_reply_to, email_rules").maybeSingle();
     const { cc, bcc } = copiesFor(settings?.email_rules, field(fd, "copy_rule") || null, to, base!.contacts.filter((c) => c.cc).map((c) => c.email));
     // The email states the rate at the percent chosen just now.
-    const perUnit = base!.currentRateCents !== null;
-    const newRate = perUnit ? raise(base!.currentRateCents!, bps!) : null;
-    const row = {
-      ...base!,
-      bps: bps!,
-      newRateCents: newRate,
-      newMonthlyCents: perUnit ? (base!.units ?? 0) * (newRate ?? 0) : raise(base!.currentMonthlyCents, bps!),
-    };
+    const row = { ...base!, bps: bps!, newMonthlyCents: raise(base!.currentMonthlyCents, bps!) };
     const standard = noticeEmail(row, settings?.email_reply_to ?? user.email);
     // Wording edited on the page is used as written. If the percent was changed
     // after the message was written, an edited message would state the old

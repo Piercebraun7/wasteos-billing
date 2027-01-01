@@ -1,5 +1,8 @@
-// Annual rate increases. The first takes effect at the start of month 13
-// (month 1 is the month service started), then every 12 months after.
+// Annual rate increases. A contract follows one of two rules, as its signed
+// agreement says. Anniversary: the first increase takes effect at the start of
+// month 13 (month 1 is the month service started), then every 12 months.
+// Calendar year: increases take effect on January 1, the first one being the
+// first January 1 that is at least 12 months after the month service started.
 
 import { divideRoundHalfUp, type Phase } from "./invoice-math";
 import { iso, parts, type ISODate } from "./dates";
@@ -7,7 +10,20 @@ import { iso, parts, type ISODate } from "./dates";
 export type Decision = { effective_month: ISODate; percent_bps: number; status: "confirmed" | "skipped"; notice_sent_at?: string | null };
 export type Increase = { effective: ISODate; bps: number; confirmed: boolean; noticeSentAt: string | null };
 
-/** The first day of the month an increase takes effect: n years after the month service started. */
+export type Basis = "anniversary" | "calendar_year";
+
+/**
+ * The date yearly increases are counted from. For an anniversary contract it is
+ * the service start. For a calendar-year contract it is the January 1 one year
+ * before its first increase, so every increase lands on a January 1.
+ */
+export function anchorOf(contract: { start_date: ISODate | null; escalation_basis?: string | null }): ISODate | null {
+  if (!contract.start_date || contract.escalation_basis !== "calendar_year") return contract.start_date;
+  const { y, m } = parts(contract.start_date);
+  return iso(m === 1 ? y : y + 1, 1, 1);
+}
+
+/** The first day of the month an increase takes effect: n years after the month the count starts from. */
 export function increaseDate(start: ISODate, n: number): ISODate {
   const { y, m } = parts(start);
   return iso(y + n, m, 1);
@@ -65,6 +81,17 @@ export function escalatePhases(phases: Phase[], increases: { effective: ISODate;
     let rate = phase.rate_per_unit_cents;
     let flat = phase.flat_amount_cents;
     let applied = 0;
+    // The percent is applied to the whole monthly fee, never to the per-unit
+    // rate: $12.50 plus 3% is $12.875, and billing $12.88 a unit would charge
+    // more than the 3% the notice states. So a raised per-unit phase is
+    // billed as its exact monthly amount from then on.
+    const step = (bps: number) => {
+      if (flat !== null) flat = raise(flat, bps);
+      else if (rate !== null && (phase.billable_units ?? 0) * rate > 0) {
+        flat = raise((phase.billable_units ?? 0) * rate, bps);
+        rate = null;
+      }
+    };
     const push = (start: ISODate) =>
       out.push({
         ...phase,
@@ -78,16 +105,14 @@ export function escalatePhases(phases: Phase[], increases: { effective: ISODate;
       if (s.effective > phase.effective_start) break;
       // A billing change entered by hand already states the amount to bill.
       if (phase.includes_increases) continue;
-      if (rate !== null) rate = raise(rate, s.bps);
-      if (flat !== null) flat = raise(flat, s.bps);
+      step(s.bps);
       applied++;
     }
     push(phase.effective_start);
     // Increases that land while this phase is in effect.
     for (const s of steps) {
       if (s.effective <= phase.effective_start || s.effective >= end) continue;
-      if (rate !== null) rate = raise(rate, s.bps);
-      if (flat !== null) flat = raise(flat, s.bps);
+      step(s.bps);
       applied++;
       push(s.effective);
     }
@@ -96,8 +121,8 @@ export function escalatePhases(phases: Phase[], increases: { effective: ISODate;
 }
 
 /** The phases to bill from: confirmed increases only. Nothing goes up until it is confirmed. */
-export function billingPhases(contract: { start_date: ISODate | null; escalation_bps?: number | null; phases: Phase[]; increases?: Decision[] | null }, through: ISODate): Phase[] {
-  const all = increasesThrough({ start: contract.start_date, standardBps: contract.escalation_bps ?? 0, decisions: contract.increases ?? [], through });
+export function billingPhases(contract: { start_date: ISODate | null; escalation_basis?: string | null; escalation_bps?: number | null; phases: Phase[]; increases?: Decision[] | null }, through: ISODate): Phase[] {
+  const all = increasesThrough({ start: anchorOf(contract), standardBps: contract.escalation_bps ?? 0, decisions: contract.increases ?? [], through });
   return escalatePhases(contract.phases, all.filter((i) => i.confirmed));
 }
 
@@ -107,11 +132,11 @@ export function billingPhases(contract: { start_date: ISODate | null; escalation
  * confirmed never took effect, so it is not shown as if it had.
  */
 export function plannedPhases(
-  contract: { start_date: ISODate | null; escalation_bps?: number | null; phases: Phase[]; increases?: Decision[] | null },
+  contract: { start_date: ISODate | null; escalation_basis?: string | null; escalation_bps?: number | null; phases: Phase[]; increases?: Decision[] | null },
   through: ISODate,
   today: ISODate,
 ): Phase[] {
-  const all = increasesThrough({ start: contract.start_date, standardBps: contract.escalation_bps ?? 0, decisions: contract.increases ?? [], through });
+  const all = increasesThrough({ start: anchorOf(contract), standardBps: contract.escalation_bps ?? 0, decisions: contract.increases ?? [], through });
   return escalatePhases(contract.phases, all.filter((i) => i.confirmed || i.effective > today));
 }
 
@@ -125,8 +150,8 @@ export type IncreaseEffect = {
  * Every increase that has been confirmed on a contract, oldest first, with what
  * it did to the price: the rate and monthly amount just before, and just after.
  */
-export function increaseHistory(contract: { start_date: ISODate | null; phases: Phase[]; increases?: Decision[] | null }): IncreaseEffect[] {
-  const confirmed = increasesThrough({ start: contract.start_date, standardBps: 0, decisions: contract.increases ?? [], through: "9999-12-31" }).filter((i) => i.confirmed);
+export function increaseHistory(contract: { start_date: ISODate | null; escalation_basis?: string | null; phases: Phase[]; increases?: Decision[] | null }): IncreaseEffect[] {
+  const confirmed = increasesThrough({ start: anchorOf(contract), standardBps: 0, decisions: contract.increases ?? [], through: "9999-12-31" }).filter((i) => i.confirmed);
   const out: IncreaseEffect[] = [];
   confirmed.forEach((inc, i) => {
     const earlier = confirmed.slice(0, i);
@@ -135,7 +160,7 @@ export function increaseHistory(contract: { start_date: ISODate | null; phases: 
     if (!before || !after) return;
     const monthly = (p: Phase) => (p.flat_amount_cents !== null ? p.flat_amount_cents : (p.billable_units ?? 0) * (p.rate_per_unit_cents ?? 0));
     out.push({
-      number: out.length + 1, effective: inc.effective, bps: inc.bps, anniversary: isAnniversary(contract.start_date, inc.effective), noticeSentAt: inc.noticeSentAt,
+      number: out.length + 1, effective: inc.effective, bps: inc.bps, anniversary: isAnniversary(anchorOf(contract), inc.effective), noticeSentAt: inc.noticeSentAt,
       units: before.flat_amount_cents === null ? before.billable_units : null,
       rateBeforeCents: before.flat_amount_cents === null ? before.rate_per_unit_cents : null,
       rateAfterCents: after.flat_amount_cents === null ? after.rate_per_unit_cents : null,

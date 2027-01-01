@@ -5,7 +5,7 @@ import { Card, Eyebrow, Field, inputClass, Notice, primaryButton, secondaryButto
 import { requireAdmin } from "@/lib/auth";
 import { monthLabel, monthStart, todayInPhoenix } from "@/lib/billing/dates";
 import { phaseMonthlyCents, type BillingModel, type Phase } from "@/lib/billing/invoice-math";
-import { billingPhases, increaseHistory, increasesThrough, plannedPhases, type Decision } from "@/lib/billing/escalation";
+import { anchorOf, billingPhases, increaseHistory, increasesThrough, plannedPhases, type Decision } from "@/lib/billing/escalation";
 import { nextMonth, scheduleCell, type ScheduleCell } from "@/lib/billing/schedule";
 import type { ScrapedTerms } from "@/lib/contracts/parse";
 import { flatPhase, rampPhases, termEnd, type Alignment, type NewPhase } from "@/lib/contracts/ramp";
@@ -22,6 +22,7 @@ type Contract = {
   created_at: string;
   contract_file_name: string | null;
   scraped_terms: ScrapedTerms | null;
+  escalation_basis: string | null;
   escalation_bps: number | null;
   escalation_cap_bps: number | null;
   rate_notice_days: number | null;
@@ -81,7 +82,7 @@ export default async function LaunchPage({
   const nowPerUnit = inForce ? inForce.flat_amount_cents === null : perUnit;
   const history = increaseHistory({ ...contract, phases });
   const firstMonthly = phases[0] ? phaseMonthlyCents(phases[0]) : 0;
-  const planned = increasesThrough({ start: contract.start_date, standardBps: contract.escalation_bps ?? 0, decisions: contract.increases ?? [], through: "2099-12-31" }).find((i) => !i.confirmed && i.effective > today);
+  const planned = increasesThrough({ start: anchorOf(contract), standardBps: contract.escalation_bps ?? 0, decisions: contract.increases ?? [], through: "2099-12-31" }).find((i) => !i.confirmed && i.effective > today);
   const changes = phases.filter((p) => p.includes_increases);
   const monthInput = (d: string) => d.slice(0, 7);
 
@@ -132,7 +133,7 @@ export default async function LaunchPage({
       {query.saved && <Notice kind="ok">{query.saved}</Notice>}
       {query.error && <Notice kind="error">{query.error}</Notice>}
 
-      <Card title="Schedule" description="The first 24 months from the start of service, including the annual increase from month 13.">
+      <Card title="Schedule" description="The first 24 months from the start of service, including the annual increase on the date this contract sets.">
         {phases.length === 0 ? (
           <p className="text-sm text-mute">No rate yet. Set it on the property page under Billing, or upload the contract below to build it.</p>
         ) : (

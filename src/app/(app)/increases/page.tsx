@@ -45,7 +45,7 @@ export default async function IncreasesPage({ searchParams }: { searchParams: Pr
       <PageHeader
         eyebrow="Annual increases"
         title="Properties"
-        description="Each contract's rate rises at the start of month 13 and every twelve months after. An increase shows on the schedule as soon as it is planned, but it is only billed once you confirm it here, by sending the notice or marking it sent."
+        description="Each contract's rate rises once a year on the date its signed agreement sets: every January 1, or each year in the month service started. The percent is applied to the whole monthly fee, to the cent. An increase shows on the schedule as soon as it is planned, but it is only billed once you confirm it here, by sending the notice or marking it sent."
       />
       <PropertyTabs current="increases" />
       {saved && <Notice kind="ok">{saved}</Notice>}
@@ -55,7 +55,7 @@ export default async function IncreasesPage({ searchParams }: { searchParams: Pr
       {waiting.length === 0 && <Empty>No increases are waiting on you for the next twelve months.</Empty>}
       {waiting.some((r) => r.effective <= today) && (
         <Notice kind="info">
-          Some properties are already past month 13 with no increase applied. For each one, either confirm it (it is billed from the next invoice, not backdated) or skip it.
+          Some properties are already past an increase date with no increase applied. For each one, either confirm it (it is billed from the next invoice, not backdated) or skip it.
         </Notice>
       )}
 
@@ -93,7 +93,7 @@ export default async function IncreasesPage({ searchParams }: { searchParams: Pr
               <span className="font-display text-3xl font-extrabold tabular-nums text-ink">{formatCents(r.newMonthlyCents)}</span>
               <span className="text-sm text-mute">
                 per month at {percentText(r.bps)}%
-                {r.currentRateCents !== null && ` · ${formatCents(r.currentRateCents)} to ${formatCents(r.newRateCents ?? 0)} per unit`}
+                {r.currentRateCents !== null && ` · ${r.units} units at ${formatCents(r.currentRateCents)} today`}
                 {r.capBps !== null && ` · contract caps it at ${percentText(r.capBps)}%`}
               </span>
             </p>

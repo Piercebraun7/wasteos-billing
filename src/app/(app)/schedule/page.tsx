@@ -22,6 +22,7 @@ type Contract = {
   contract_file_path: string | null;
   phases: Phase[];
   event_rates: EventRate[];
+  escalation_basis: string | null;
   escalation_bps: number | null;
   increases: Decision[] | null;
 };

@@ -4,7 +4,7 @@ import { billingPhases, type Decision } from "./escalation";
 import { scheduleCell } from "./schedule";
 import type { StatCredit, StatInvoice, StatPayment } from "./account-stats";
 
-export type AccountContract = { status: string; billing_model: BillingModel; service_category: string | null; expected_monthly_cents: number | null; start_date: string | null; escalation_bps: number | null; phases: Phase[]; increases: Decision[] | null };
+export type AccountContract = { status: string; billing_model: BillingModel; service_category: string | null; expected_monthly_cents: number | null; start_date: string | null; escalation_basis?: string | null; escalation_bps: number | null; phases: Phase[]; increases: Decision[] | null };
 
 /** What a property is billed in a normal month: its monthly services, plus the usual amount for per-job work. */
 export function monthlyCents(contracts: AccountContract[], month: string): number {

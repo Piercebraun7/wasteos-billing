@@ -4,7 +4,7 @@ import { formatDate } from "../format";
 import { formatCents } from "../money";
 import { categoryOfModel, isServiceCategory, type ServiceCategory } from "../services";
 import { addDays, monthLabel, type ISODate } from "./dates";
-import { escalatePhases, increaseDate, raise, type Decision } from "./escalation";
+import { anchorOf, escalatePhases, increaseDate, raise, type Decision } from "./escalation";
 import { phaseMonthlyCents, type BillingModel, type Phase } from "./invoice-math";
 
 export type IncreaseRow = {
@@ -22,14 +22,13 @@ export type IncreaseRow = {
   noticeDue: ISODate;
   units: number | null;
   currentRateCents: number | null; // per unit, when billed per unit
-  newRateCents: number | null;
   currentMonthlyCents: number;
   newMonthlyCents: number;
   contacts: { email: string; cc: boolean }[];
 };
 
 type ContractRow = {
-  id: string; status: string; billing_model: BillingModel; service_category: string | null; start_date: ISODate | null;
+  id: string; status: string; billing_model: BillingModel; service_category: string | null; start_date: ISODate | null; escalation_basis: string | null;
   escalation_bps: number | null; escalation_cap_bps: number | null; rate_notice_days: number | null; phases: Phase[]; increases: Decision[] | null;
 };
 type AccountRow = {
@@ -52,8 +51,9 @@ export async function listIncreases(supabase: SupabaseClient, from: ISODate, to:
     for (const c of account.contracts) {
       if (c.status === "ended" || !c.start_date || c.billing_model === "per_event" || c.billing_model === "as_needed") continue;
       const decisions = c.increases ?? [];
+      const anchor = anchorOf(c)!;
       for (let n = 1; n < 60; n++) {
-        const effective = increaseDate(c.start_date, n);
+        const effective = increaseDate(anchor, n);
         if (effective > to) break;
         if (effective < from) continue;
         const decision = decisions.find((d) => d.effective_month === effective);
@@ -64,7 +64,6 @@ export async function listIncreases(supabase: SupabaseClient, from: ISODate, to:
         const before = escalatePhases(c.phases, earlier).filter((p) => p.effective_start <= effective).at(-1);
         if (!before || phaseMonthlyCents(before) === 0) continue;
         const perUnit = before.flat_amount_cents === null;
-        const newRate = perUnit ? raise(before.rate_per_unit_cents ?? 0, bps) : null;
         const noticeDays = c.rate_notice_days ?? 90;
         rows.push({
           contractId: c.id,
@@ -81,9 +80,9 @@ export async function listIncreases(supabase: SupabaseClient, from: ISODate, to:
           noticeDue: addDays(effective, -noticeDays),
           units: perUnit ? before.billable_units : null,
           currentRateCents: perUnit ? before.rate_per_unit_cents : null,
-          newRateCents: newRate,
           currentMonthlyCents: phaseMonthlyCents(before),
-          newMonthlyCents: perUnit ? (before.billable_units ?? 0) * (newRate ?? 0) : raise(before.flat_amount_cents ?? 0, bps),
+          // The percent applies to the whole monthly fee, to the cent.
+          newMonthlyCents: raise(phaseMonthlyCents(before), bps),
           contacts: account.contacts.filter((k) => k.is_active).map((k) => ({ email: k.email.toLowerCase(), cc: k.delivery === "cc" })),
         });
       }
@@ -96,11 +95,11 @@ const percentText = (bps: number) => `${Math.floor(bps / 100)}${bps % 100 ? `.${
 
 /** The notice sent to a property ahead of its annual increase. */
 export function noticeEmail(row: IncreaseRow, replyTo: string | null): { subject: string; text: string } {
-  const perUnit = row.currentRateCents !== null && row.newRateCents !== null;
+  const perUnit = row.currentRateCents !== null;
   const current = perUnit
     ? `${formatCents(row.currentRateCents!)} per unit (${row.units} units, ${formatCents(row.currentMonthlyCents)} per month)`
     : `${formatCents(row.currentMonthlyCents)} per month`;
-  const next = perUnit ? `${formatCents(row.newRateCents!)} per unit (${formatCents(row.newMonthlyCents)} per month)` : `${formatCents(row.newMonthlyCents)} per month`;
+  const next = `${formatCents(row.newMonthlyCents)} per month`;
   return {
     subject: `Kaizen Waste: annual rate adjustment for ${row.propertyName}, effective ${formatDate(row.effective)}`,
     text: [

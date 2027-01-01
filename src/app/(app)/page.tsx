@@ -25,7 +25,7 @@ export default async function HomePage() {
     supabase.from("credit_memos").select("invoice_id, amount_cents"),
     supabase.from("invoices").select("id", { count: "exact", head: true }).eq("status", "draft"),
     supabase.from("invoices").select("id", { count: "exact", head: true }).eq("status", "approved"),
-    supabase.from("billing_accounts").select("id, contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_bps, phases:contract_phases(*), increases:rate_increases(*))").eq("status", "active"),
+    supabase.from("billing_accounts").select("id, contracts(status, billing_model, service_category, expected_monthly_cents, start_date, escalation_basis, escalation_bps, phases:contract_phases(*), increases:rate_increases(*))").eq("status", "active"),
     supabase.from("recurring_invoices").select("service_category, start_month, lines").eq("status", "active"),
     supabase.from("billing_contacts").select("account_id, delivery, confirmed_at"),
     supabase.from("email_sends").select("invoice_id").eq("kind", "reminder"),
