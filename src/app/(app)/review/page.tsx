@@ -5,7 +5,7 @@ import Link from "next/link";
 import { SubmitButton } from "@/components/submit-button";
 import { dangerButton, Empty, Eyebrow, inputClass, Notice, PageHeader, primaryButton, secondaryButton } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
-import { monthLabel, todayInPhoenix } from "@/lib/billing/dates";
+import { daysBetween, monthLabel, todayInPhoenix } from "@/lib/billing/dates";
 import { formatDate } from "@/lib/format";
 import { centsToInput, formatCents } from "@/lib/money";
 import { isServiceCategory, SERVICE_ORDER, SERVICES, type ServiceCategory } from "@/lib/services";
@@ -204,7 +204,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               <div>
                 <Eyebrow>
                   <span className="mr-2 inline-block size-2 rounded-full align-middle" style={{ backgroundColor: SERVICES[isServiceCategory(d.service_category) ? d.service_category : "other"].hex }} aria-hidden />
-                  {SERVICES[isServiceCategory(d.service_category) ? d.service_category : "other"].label} · {oneOff ? `${d.recurring_invoice_id ? "recurring" : "one-off"}, dated ${formatDate(d.invoice_date)}` : monthLabel(d.service_month)} · due {formatDate(d.due_date)}
+                  {SERVICES[isServiceCategory(d.service_category) ? d.service_category : "other"].label} · {oneOff ? `${d.recurring_invoice_id ? "recurring" : "one-off"}, dated ${formatDate(d.invoice_date)}` : monthLabel(d.service_month)} · due {daysBetween(d.invoice_date, d.due_date)} days after it is sent
                 </Eyebrow>
                 <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-ink">
                   <Link href={`/accounts/${d.account_id}`} className="hover:underline">{d.account.property.name}</Link>

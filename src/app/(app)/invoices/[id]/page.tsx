@@ -11,7 +11,7 @@ import { AddLine } from "./add-line";
 import { postOne } from "../../quickbooks/actions";
 import { sendReminder } from "../../send/actions";
 import { requireAdmin } from "@/lib/auth";
-import { monthLabel, todayInPhoenix } from "@/lib/billing/dates";
+import { monthLabel, todayInPhoenix, daysBetween } from "@/lib/billing/dates";
 import { emailIsConnected } from "@/lib/email/resend";
 import { loadOpenInvoices } from "@/lib/billing/open-invoices";
 import { reminderEmail } from "@/lib/email/reminder-email";
@@ -92,7 +92,10 @@ export default async function InvoicePage({
             {invoice.invoice_number ? `Invoice ${invoice.invoice_number}` : "Draft invoice"}
           </h1>
           <p className="mt-1 text-[15px] text-mute">
-            {invoice.account.property.name} · {invoice.account.customer.name} · dated {formatDate(invoice.invoice_date)} · due {formatDate(invoice.due_date)}
+            {invoice.account.property.name} · {invoice.account.customer.name} ·{" "}
+            {invoice.status === "draft" || invoice.status === "approved"
+              ? `not sent yet · due ${daysBetween(invoice.invoice_date, invoice.due_date)} days after it is sent`
+              : `dated ${formatDate(invoice.invoice_date)} · due ${formatDate(invoice.due_date)}`}
           </p>
         </div>
         <p className="text-4xl font-semibold tabular-nums tracking-tight text-ink">{formatCents(Number(invoice.total_cents))}</p>
@@ -128,7 +131,7 @@ export default async function InvoicePage({
                 </label>
                 <div className="sm:col-span-2">
                   <SubmitButton className={secondaryButton}>Save dates and message</SubmitButton>
-                  {invoice.kind === "scheduled" && <p className="mt-2 text-xs text-mute">A monthly invoice is re-dated to the day you approve it, keeping the same number of days until it is due.</p>}
+                  {invoice.kind === "scheduled" && <p className="mt-2 text-xs text-mute">The due date counts from the day the invoice is sent: it is re-dated when you approve it and again when you send it, keeping the same number of days until it is due.</p>}
                 </div>
               </form>
               <div className="space-y-3">

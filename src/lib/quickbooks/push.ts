@@ -108,3 +108,32 @@ export async function pushInvoice(supabase: SupabaseClient, invoiceId: string, o
   }
   return null;
 }
+
+/**
+ * After an invoice is re-dated on the day it is sent, gives QuickBooks the same
+ * invoice date and due date. Only the two dates are changed. An invoice that is
+ * not in QuickBooks yet needs nothing: it will be posted with the right dates.
+ * Returns a message to show, or null.
+ */
+export async function pushInvoiceDates(supabase: SupabaseClient, invoiceId: string): Promise<string | null> {
+  const { data } = await supabase.from("invoices").select("invoice_number, invoice_date, due_date, qbo_invoice_id").eq("id", invoiceId).maybeSingle();
+  if (!data?.qbo_invoice_id) return null;
+  const warn = async (message: string) => {
+    await log(supabase, invoiceId, "failed", data.qbo_invoice_id as string, `Dates not updated: ${message}`);
+    return `QuickBooks still shows the old dates on invoice ${data.invoice_number}: set its invoice date to ${data.invoice_date} and its due date to ${data.due_date} there. (${message})`;
+  };
+  const qbo = await connect(supabase);
+  if ("error" in qbo) return warn(qbo.error);
+  const found = await qbo.query<{ Id: string; SyncToken: string }>(`select * from Invoice where Id = '${String(data.qbo_invoice_id).replace(/'/g, "")}'`);
+  if ("error" in found) return warn(found.error);
+  if (found.length === 0) return warn("The invoice was not found in QuickBooks.");
+  const updated = await qbo.post<{ Invoice?: { Id?: string } }>(
+    "/invoice",
+    { Id: found[0].Id, SyncToken: found[0].SyncToken, sparse: true, TxnDate: data.invoice_date, DueDate: data.due_date },
+    `${invoiceId}-dates-${data.invoice_date}-${data.due_date}`,
+  );
+  if ("error" in updated) return warn(updated.error);
+  if (!updated.Invoice?.Id) return warn("QuickBooks did not confirm the change.");
+  await log(supabase, invoiceId, "ok", found[0].Id, null);
+  return null;
+}

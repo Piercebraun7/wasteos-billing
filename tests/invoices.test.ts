@@ -749,3 +749,38 @@ describe("the QuickBooks audit", () => {
     });
   });
 });
+
+describe("the due date counts from the day an invoice is sent", () => {
+  it("re-dates an approved, unsent invoice to today and keeps its days to pay", async () => {
+    await as(db, admin, async () => {
+      await db.query("update public.app_settings set next_invoice_number = 9001 where singleton = true");
+      const id = (await one<{ id: string }>("select public.create_draft_invoice($1) as id", [draft("2031-05-01")])).id;
+      await db.query("select public.approve_invoice($1)", [id]);
+      // Approved today: sending today changes nothing.
+      const same = await one<{ changed: boolean }>("select * from public.date_invoice_for_sending($1)", [id]);
+      expect(same.changed).toBe(false);
+      // A posted invoice's dates cannot be edited by hand.
+      await db.query("savepoint s");
+      await expect(db.query("update public.invoices set due_date = due_date + 5 where id = $1", [id])).rejects.toThrow(/cannot be edited/);
+      await db.query("rollback to savepoint s");
+      // As if it had been approved twelve days ago and is only going out now.
+      await db.query("select set_config('app.send_dating', 'on', true)");
+      await db.query("update public.invoices set invoice_date = invoice_date - 12, due_date = due_date - 12 where id = $1", [id]);
+      await db.query("select set_config('app.send_dating', 'off', true)");
+      const row = await one<{ changed: boolean; today: boolean; days: number }>(
+        `select changed, invoice_date = (now() at time zone 'America/Phoenix')::date as today, due_date - invoice_date as days
+           from public.date_invoice_for_sending($1)`, [id]);
+      expect(row).toEqual({ changed: true, today: true, days: 30 });
+      const saved = await one<{ ok: boolean }>(
+        "select invoice_date = (now() at time zone 'America/Phoenix')::date and due_date = invoice_date + 30 as ok from public.invoices where id = $1", [id]);
+      expect(saved.ok).toBe(true);
+      // Once it has gone out, its dates never move again.
+      await db.query("update public.invoices set status = 'sent', sent_at = now() where id = $1", [id]);
+      expect((await one<{ changed: boolean }>("select * from public.date_invoice_for_sending($1)", [id])).changed).toBe(false);
+    });
+  });
+
+  it("is refused for anyone who is not a billing admin", async () => {
+    await expect(as(db, stranger, () => db.query("select * from public.date_invoice_for_sending($1)", ["00000000-0000-0000-0000-000000000000"]))).rejects.toThrow(/billing admin/);
+  });
+});

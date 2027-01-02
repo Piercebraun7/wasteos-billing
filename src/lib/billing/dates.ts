@@ -39,6 +39,11 @@ export function addDays(date: ISODate, days: number): ISODate {
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** "2026-11-01" -> "November 2026". */
+/** Whole days from one date to a later one. */
+export function daysBetween(from: ISODate, to: ISODate): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+}
+
 export function monthLabel(date: ISODate): string {
   const { y, m } = parts(date);
   return `${MONTH_NAMES[m - 1]} ${y}`;

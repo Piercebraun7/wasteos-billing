@@ -251,13 +251,13 @@ export function applyTax(
 }
 
 /**
- * A monthly invoice goes out on the 1st of the month after the service month,
- * and is due that date plus the contract's net days. This is the planned date
- * shown on the draft; approval re-dates it to the day it is actually approved.
+ * A draft is dated the day it is made and due that date plus the contract's net
+ * days. No send date is assumed: approval re-dates it to the day it is approved,
+ * and sending re-dates it again, so the due date always counts from the day the
+ * invoice actually goes out.
  */
-export function invoiceDates(serviceMonth: ISODate, netDays: number): { invoice_date: ISODate; due_date: ISODate } {
-  const invoice_date = addDays(monthEnd(serviceMonth), 1);
-  return { invoice_date, due_date: addDays(invoice_date, netDays) };
+export function invoiceDates(today: ISODate, netDays: number): { invoice_date: ISODate; due_date: ISODate } {
+  return { invoice_date: today, due_date: addDays(today, netDays) };
 }
 
 /** True when the app may invoice this month for the account (prevents double billing at cutover). */

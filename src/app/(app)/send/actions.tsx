@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
+import { formatDate } from "@/lib/format";
 import { invoiceEmail } from "@/lib/email/invoice-email";
 import { copiesFor } from "@/lib/email/copies";
 import { chosenRecipients } from "@/lib/email/recipients";
@@ -19,6 +20,7 @@ import { loadOpenInvoices, type OpenInvoice } from "@/lib/billing/open-invoices"
 import { invoiceCopy, statementCopy } from "@/lib/pdf/copy";
 import { confirmWithQuickBooks } from "@/lib/quickbooks/confirm";
 import { connect, qboIsConfigured } from "@/lib/quickbooks/client";
+import { pushInvoiceDates } from "@/lib/quickbooks/push";
 import { syncFromQuickBooks } from "@/lib/quickbooks/payments";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -83,11 +85,33 @@ async function sendForAccount(
   if (to.length === 0) return `${propertyName}: there is no one in the To line. Add a contact on the Contacts page.`;
   const { cc, bcc } = copiesFor(settings.data?.email_rules, copyRule, to, edited ? picked.cc! : chosen.filter((e) => ccContacts.has(e)), [picked.copySelf ? userEmail : "", picked.copyJr ? (settings.data?.copy_address ?? "") : ""]);
 
+  // The due date counts from the day the invoice is sent, not the day it was
+  // drafted or approved. Anything approved on an earlier day is re-dated to
+  // today here, its PDF redrawn, and its dates corrected in QuickBooks.
+  const redated = new Set<string>();
+  const notes: string[] = [];
+  for (const inv of invoices) {
+    const dated = await supabase.rpc("date_invoice_for_sending", { p_invoice_id: inv.id });
+    if (dated.error) return `${propertyName}: invoice ${inv.invoice_number} could not be dated for sending, so nothing was sent. ${dated.error.message}`;
+    const row = (dated.data ?? [])[0] as { changed: boolean; invoice_date: string; due_date: string } | undefined;
+    if (!row) continue;
+    // Wording typed on the Send page may quote the earlier due date: it is brought in line.
+    if (custom && inv.due_date !== row.due_date) {
+      custom = { subject: custom.subject.replaceAll(formatDate(inv.due_date), formatDate(row.due_date)), text: custom.text.replaceAll(formatDate(inv.due_date), formatDate(row.due_date)) };
+    }
+    inv.due_date = row.due_date;
+    if (row.changed) {
+      redated.add(inv.id);
+      const problem = await pushInvoiceDates(supabase, inv.id);
+      if (problem) notes.push(problem);
+    }
+  }
+
   const attachments: Attachment[] = [];
   for (const inv of invoices) {
-    // Approved before the mailing address changed: the stored copy has the old address, so it is redrawn and replaced.
+    // Approved before the mailing address changed, or re-dated just now: the stored copy is out of date, so it is redrawn and replaced.
     const changedAt = settings.data?.remittance_changed_at as string | null | undefined;
-    const stale = Boolean(changedAt && inv.approved_at && new Date(inv.approved_at as string) < new Date(changedAt));
+    const stale = redated.has(inv.id) || Boolean(changedAt && inv.approved_at && new Date(inv.approved_at as string) < new Date(changedAt));
     const stored = stale ? { data: null } : await supabase.storage.from("invoices").download(pdfPath(accountId, inv.id));
     let content: Buffer;
     if (stored.data) content = Buffer.from(await stored.data.arrayBuffer());
@@ -97,7 +121,7 @@ async function sendForAccount(
       content = await renderToBuffer(<InvoicePdf doc={doc} />);
       if (stale) {
         const kept = await supabase.storage.from("invoices").upload(pdfPath(accountId, inv.id), content, { contentType: "application/pdf", upsert: true });
-        if (kept.error) return `${propertyName}: invoice ${inv.invoice_number} could not be redrawn with the new mailing address, so nothing was sent. ${kept.error.message}`;
+        if (kept.error) return `${propertyName}: invoice ${inv.invoice_number} could not be redrawn, so nothing was sent. ${kept.error.message}`;
       }
     }
     attachments.push({ filename: `Kaizen Waste Invoice ${inv.invoice_number}.pdf`, content });
@@ -139,7 +163,8 @@ async function sendForAccount(
     .from("account_send_defaults")
     .upsert({ account_id: accountId, recipient_emails: edited ? [...chosen, ...picked.cc!] : chosen, send_copy_to_self: picked.copySelf, send_to_jr: picked.copyJr }, { onConflict: "account_id" });
   const problem = log.error ?? marked.error ?? saved.error;
-  return problem ? `${propertyName}: the email was sent, but recording it failed: ${problem.message}` : null;
+  if (problem) return `${propertyName}: the email was sent, but recording it failed: ${problem.message}`;
+  return notes.length ? `${propertyName}: the email was sent. ${notes.join(" ")}` : null;
 }
 
 /** Whether any invoice in an email asks, through its template or its own choice, for the outstanding balance as a second PDF. */

@@ -1,3 +1,4 @@
+import { addDays, daysBetween, todayInPhoenix } from "@/lib/billing/dates";
 import { CopyRuleSelect } from "@/components/copy-rule-select";
 import { Recipients } from "@/components/recipients";
 import { readRules } from "@/lib/email/copies";
@@ -14,7 +15,7 @@ import { isServiceCategory, SERVICE_ORDER, SERVICES, type ServiceCategory } from
 import { InvoiceTabs } from "@/components/section-tabs";
 import { backToReview, holdFromSend, sendAll, sendOne, voidFromSend } from "./actions";
 
-type Invoice = { id: string; account_id: string; invoice_number: number; total_cents: number; due_date: string; service_month: string; kind: string; service_category: string | null; layout_options: unknown };
+type Invoice = { id: string; account_id: string; invoice_number: number; total_cents: number; invoice_date: string; due_date: string; service_month: string; kind: string; service_category: string | null; layout_options: unknown };
 type Account = { id: string; invoice_template_id: string | null; property: { name: string }; customer: { name: string }; contacts: { name: string; email: string; is_active: boolean; delivery: string }[] };
 type Log = { id: string; subject: string | null; recipients: string[]; sent_at: string; delivered_at: string | null; bounced_at: string | null; opened_at: string | null; provider_message_id: string | null };
 
@@ -23,7 +24,7 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
   const { saved, error, service } = await searchParams;
   const view: ServiceCategory | "all" = isServiceCategory(service) ? service : "all";
   const [invoicesRes, accountsRes, defaultsRes, logRes, settings, overviewRes, holdsRes, templatesRes, openRes] = await Promise.all([
-    supabase.from("invoices").select("id, account_id, invoice_number, total_cents, due_date, service_month, kind, service_category, layout_options").eq("status", "approved").order("invoice_number"),
+    supabase.from("invoices").select("id, account_id, invoice_number, total_cents, invoice_date, due_date, service_month, kind, service_category, layout_options").eq("status", "approved").order("invoice_number"),
     supabase.from("billing_accounts").select("id, invoice_template_id, property:properties(name), customer:customers(name), contacts:billing_contacts(name, email, is_active, delivery)"),
     supabase.from("account_send_defaults").select("*"),
     supabase.from("email_sends").select("*").order("sent_at", { ascending: false }).limit(60),
@@ -38,7 +39,10 @@ export default async function SendPage({ searchParams }: { searchParams: Promise
   const hasOpen = new Set((openRes.data ?? []).map((o) => o.account_id as string));
   const heldIds = new Set((holdsRes.data ?? []).map((h) => h.invoice_id as string));
   const balances = new Map((overviewRes.data ?? []).map((o) => [o.account_id as string, Number(o.balance_cents)]));
-  const approvedAll = (invoicesRes.data ?? []) as Invoice[];
+  // Nothing here has gone out yet, so each due date is shown as it will be if sent today:
+  // sending re-dates the invoice and counts its net days from that day.
+  const sendDay = todayInPhoenix();
+  const approvedAll = ((invoicesRes.data ?? []) as Invoice[]).map((i) => ({ ...i, due_date: addDays(sendDay, daysBetween(i.invoice_date, i.due_date)) }));
   const waiting = approvedAll.filter((i) => !heldIds.has(i.id));
   const heldBack = approvedAll.filter((i) => heldIds.has(i.id));
   const categoryOf = (i: Invoice): ServiceCategory => (isServiceCategory(i.service_category) ? i.service_category : "other");

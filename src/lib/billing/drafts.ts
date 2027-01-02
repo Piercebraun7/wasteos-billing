@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lineAmountCents } from "../money";
 import { categoryOfModel, SERVICES, type ServiceCategory } from "../services";
 import { billingPhases, type Decision } from "./escalation";
-import { addDays, daysInMonth, iso, monthEnd, monthLabel, monthStart, parts, type ISODate } from "./dates";
+import { addDays, daysInMonth, iso, monthEnd, monthLabel, monthStart, parts, todayInPhoenix, type ISODate } from "./dates";
 import {
   applyTax,
   eventLines,
@@ -153,7 +153,7 @@ export async function generateDrafts(supabase: SupabaseClient, serviceMonth: ISO
       }
 
       const totals = applyTax(charges, { enabled: contract.tax_enabled, rateBps: contract.tax_rate_bps, basis: contract.quoted_basis });
-      const dates = invoiceDates(first, contract.net_days);
+      const dates = invoiceDates(todayInPhoenix(), contract.net_days);
       const { data, error } = await supabase.rpc("create_draft_invoice", {
         p: {
           account_id: account.id,
