@@ -17,10 +17,12 @@ update public.contracts c
   from public.billing_accounts a join public.properties p on p.id = a.property_id
  where a.id = c.account_id
    and c.billing_model not in ('per_event', 'as_needed')
-   and p.name in (
+   and (p.name in (
      'Avalon Townhomes', 'Broadstone Portland', 'Bungalows on Sarival', 'Rainbow Road', 'Shorehaven', 'The Bergen',
      'Village at Bronco Trail', 'Village at Carver Mtn.', 'Village at Liberty Farms', 'Village at Pleasant River',
-     'Village at San Tan', 'Village at Skyline Ranch', 'Village at Sonoran Vista', 'Zenn at Skyview');
+     'Village at San Tan', 'Village at Skyline Ranch', 'Village at Sonoran Vista', 'Zenn at Skyview')
+     -- Carver Mountain is matched loosely: the app does not spell it the way Notion does.
+     or p.name ilike '%Carver%');
 
 -- Caps written in the contracts, set again here in case any was missed.
 update public.contracts c set escalation_cap_bps = v.cap
@@ -45,8 +47,8 @@ create temporary table noticed on commit drop as
     join public.billing_accounts a on a.id = c.account_id
     join public.properties p on p.id = a.property_id
    where c.billing_model not in ('per_event', 'as_needed') and c.status <> 'ended'
-     and p.name in ('Village at Carver Mtn.', 'Village at Liberty Farms', 'Village at Pleasant River',
-                    'Village at Skyline Ranch', 'Village at Sonoran Vista');
+     and (p.name in ('Village at Liberty Farms', 'Village at Pleasant River', 'Village at Skyline Ranch', 'Village at Sonoran Vista')
+          or p.name ilike '%Carver%');
 
 -- Stop, changing nothing, if the five are not all found exactly once. (A
 -- database with no properties loaded, such as a test copy, is let through.)
@@ -57,8 +59,8 @@ begin
       (select string_agg(v.name || ' = ' || coalesce((
                 select string_agg(c.billing_model || '/' || c.status, ', ')
                   from public.properties p join public.billing_accounts a on a.property_id = p.id
-                  join public.contracts c on c.account_id = a.id where p.name = v.name), 'no such property or contract'), '; ')
-         from (values ('Village at Carver Mtn.'), ('Village at Liberty Farms'), ('Village at Pleasant River'),
+                  join public.contracts c on c.account_id = a.id where p.name ilike v.name), 'no such property or contract'), '; ')
+         from (values ('%Carver%'), ('Village at Liberty Farms'), ('Village at Pleasant River'),
                       ('Village at Skyline Ranch'), ('Village at Sonoran Vista')) as v(name));
   end if;
   if (select count(*) from public.properties) > 10 and (
