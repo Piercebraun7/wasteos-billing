@@ -53,7 +53,13 @@ create temporary table noticed on commit drop as
 do $$
 begin
   if (select count(*) from public.properties) > 10 and (select count(*) from noticed) <> 5 then
-    raise exception 'Expected one contract for each of the five noticed properties, found %', (select count(*) from noticed);
+    raise exception 'Expected one contract for each of the five noticed properties, found %: %', (select count(*) from noticed),
+      (select string_agg(v.name || ' = ' || coalesce((
+                select string_agg(c.billing_model || '/' || c.status, ', ')
+                  from public.properties p join public.billing_accounts a on a.property_id = p.id
+                  join public.contracts c on c.account_id = a.id where p.name = v.name), 'no such property or contract'), '; ')
+         from (values ('Village at Carver Mtn.'), ('Village at Liberty Farms'), ('Village at Pleasant River'),
+                      ('Village at Skyline Ranch'), ('Village at Sonoran Vista')) as v(name));
   end if;
   if (select count(*) from public.properties) > 10 and (
        select count(distinct a.property_id) from public.contracts c join public.billing_accounts a on a.id = c.account_id
